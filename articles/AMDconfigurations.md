@@ -165,6 +165,56 @@ is not stability under sample resampling. The default ambiguity gap is a
 descriptive convention, not a universal cutoff. Diagnostics not measured
 are listed explicitly in `diagnostics$unavailable`.
 
+## Spectral-adaptive fuzzifier, streaming curves, and VI verification (v0.5.0)
+
+In higher-dimensional settings ($`D > 4`$), fixed $`m = 2`$ fuzzy
+$`c`$-means suffers from barycentric prototype collapse unless mode
+separation scales with $`\sqrt{D}`$. Version 0.5.0 introduces
+[`compute_adaptive_fuzzifier()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_adaptive_fuzzifier.md)
+(and `compute_amd_curve(..., m = "adaptive")`), linear-memory per-pass
+streaming curves via
+[`compute_canonical_m2_curve_streaming()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_canonical_m2_curve_streaming.md),
+pure-R inference for external `amd_predictor_bundle_v430.rds` bundles
+delivering two logistic correctness calibrators (`one/several` and
+`exact-K`) and contiguous five-band
+($`K \in \{1\}, \{2,3\}, \{4..6\}, \{7..9\}, \{10..16\}`$) true-$`K`$
+band-conditional **Mondrian Ordinal Hulls** $`I_M^{0.90}(X)`$ (whose
+finite-sample per-true-band split-conformal coverage $`\ge 1 - \alpha`$
+holds under within-band exchangeability of the true-label nonconformity
+scores with the synthetic `cal_B` calibration scores; raw-matrix
+evaluation in R uses R’s native `Mersenne-Twister` stream and
+norm-guarded canonical frame, is backed by empirical prospective blind
+validation, and is not certified automatically for arbitrary
+observational distributions), and strictly non-circular `D -> V -> E`
+informative-variable identification and verification via
+[`identify_vi_amd()`](https://mmendoza1967.github.io/AMDconfigurations/reference/identify_vi_amd.md)
+against count (NB factors plus 1D/2D curved NB manifolds with strict
+complement exposure offsets) and continuous (Student-$`t`$ factors,
+Sinh–Arcsinh skew-$`t`$ warps, and 1D curved-$`t`$ manifolds) unimodal
+envelopes.
+
+``` r
+
+spec <- compute_adaptive_fuzzifier(X)
+c(d_bulk = spec$d_bulk, m_star = spec$m_star)
+#> d_bulk m_star 
+#>      3      2
+
+adaptive_curve <- compute_amd_curve(
+  X, its = 2L, nin = 2L, nsp = 5L, seeds = 1:8,
+  m = "adaptive", iter_max = 500L, verbose = FALSE
+)
+adaptive_curve$settings$m
+#> [1] 2
+
+stream_m2 <- compute_canonical_m2_curve_streaming(
+  X, c_values = 2:5, n_starts = 4L, seed = 2026L
+)
+stream_m2
+#>         2         3         4         5 
+#> 0.3466339 0.6309742 0.6310537 0.5890124
+```
+
 ## Optional model-assisted interpretation
 
 Version 0.4.0 uses the optional drop-37 reader. It uses five fitted
@@ -250,10 +300,10 @@ identical(amd_curve$manifest_id, manifest$manifest_id)
 #> [1] TRUE
 manifest[c("r_version", "amdconfigurations_version", "e1071_version", "rng_kind")]
 #> $r_version
-#> [1] "R version 4.6.1 (2026-06-24)"
+#> [1] "R version 4.6.2 (2026-10-29)"
 #> 
 #> $amdconfigurations_version
-#> [1] "0.4.0"
+#> [1] "0.5.0"
 #> 
 #> $e1071_version
 #> [1] "1.7.17"

@@ -1,15 +1,58 @@
 # Propose a modal resolution from an AMD analysis
 
-Optional assistance for interpreting a complete AMD curve. It computes
-the frozen `c = 2,...,14` AMD analysis (unless a compatible curve is
-supplied), derives curve, data, and candidate-partition descriptors, and
-applies five externally loaded random forests. Conditional reference
-values estimate correctness of the one-versus-several-modes decision and
-exact K under the reference simulation regime. Reliability for a new
-distribution remains unestablished; these values are not the probability
-that groups exist. The target is the numerically resolved number of
-density modes used as the simulation reference, not necessarily the
-number of generating components. AMD itself does not estimate a density.
+Optional model-assisted interpretation of an AMD trajectory using an
+external bundle loaded by
+[`load_amd_predictor()`](https://mmendoza1967.github.io/AMDconfigurations/reference/load_amd_predictor.md).
+Supports both:
+
+- **`AMD Reader v4.3.0`** (`amd_predictor_bundle_v430`): pure-R
+  linear-memory \\\Theta(N D c)\\ per-pass streaming coreset and
+  uniform-window extractor with closed-form spectral-adaptive fuzzifier
+  \\m^\star(D\_{\mathrm{bulk}}, n\_{\mathrm{win}})\\, winsorized
+  centered Haar–Stiefel Gaussian null reference, size-variable FCMA
+  minority channel, 2D minimax saddle bridges, a five-family ensemble
+  (`McFadden`, `HGB`, `ExtraTrees`, `RandomForest`, `MLP`), OOD novelty
+  tempering, two separate logistic correctness calibrators
+  (`one/several` and `exact-K`), and split-conformal five-band (\\K \in
+  \\1\\\\, \\\\2,3\\\\, \\\\4..6\\\\, \\\\7..9\\\\, \\\\10..16\\\\)
+  **Mondrian Ordinal Hulls** \\I_M^{0.90}(X)\\
+  (`primary_conformal_interval_90`) and \\I_M^{0.95}(X)\\
+  (`primary_conformal_interval_95`) over \\K \in \\1,\dots,16\\\\, where
+  nonconformity quantiles are calibrated per **true oracle modal-count
+  band** on the `cal_B` feature bank and applied to each candidate `k`
+  via its own band threshold followed by contiguous integer hulling.
+  Per-column reference-row shifted centering
+  (`(X[, j] - X[1, j]) - mean(X[, j] - X[1, j])`) with
+  overflow-protected difference extraction, per-column
+  variation-anchored power-of-two exponent factorization (ignoring
+  zero-variation constant columns and raising an explicit error on
+  identically constant matrices), and norm-guarded
+  (`||v_piv|| >= 0.5 * max_j ||v_j||`) reorthogonalized Gram–Schmidt
+  projection make reversible binary unit changes
+  (`identical(Y * 2^(-k), X)`) and entrywise exactly representable
+  translations (`identical((X + 1 %*% t(b)) - 1 %*% t(b), X)`) exact
+  whenever intermediate reference differences and column means do not
+  underflow into IEEE-754 subnormals (with any subnormal intermediate
+  mean rounding across the `2^(-900)` fast/factored threshold bounded
+  below `1e-52` in canonical coordinates). Across the 19-population
+  blind similarity benchmark (`X -> alpha * X %*% Q + 1 %*% t(b)`,
+  `alpha > 0`, `Q in O(D)`), observed maximum absolute discrepancies
+  were `2.04e-15` for canonical coordinates, `4.44e-16` for `m_star`,
+  and `8.53e-14` for `d_bulk` (attained on
+  `adv_s3_extreme_N_39000000_04`). For general floating-point inputs,
+  canonical-coordinate differences scale with IEEE-754 representation
+  error (`O((1 + ||b|| / (alpha * rms)) * eps)` for non-constant finite
+  normal matrices) conditional on floating-point rounding preserving
+  both the numerical rank and the selected pivot row sequence (i.e.,
+  residual row norms bounded away from the `0.5` pivot threshold beyond
+  rounding perturbations), while iterative Bezdek / FCMA trajectories
+  and ensemble posteriors remain subject to finite-precision
+  stopping-threshold and tie-breaking sensitivity at symmetric or
+  over-partitioned saddles.
+
+- **`drop-37` v3 reader** (`amd_predictor_bundle_v3_drop37`): fixed \\m
+  = 2\\, \\c = 2,\dots,14\\ curve + 194 raw / 231 processed descriptors
+  evaluated by five `ranger` forests (`0.4.0` contract).
 
 ## Usage
 
@@ -38,82 +81,58 @@ predict_amd(
 
 - curve:
 
-  Optional compatible `amd_curve`. Supplying it avoids repeating the
-  principal AMD fits; it is checked against `data` and the frozen model
-  contract.
+  Optional compatible `amd_curve` (`drop-37` workflow only; must remain
+  `NULL` for `v4.3.0`, which extracts its own adaptive-`m*` streaming
+  trajectory directly from `data`).
 
 - seed:
 
-  Positive integer controlling AMD starts, stability refits, and any
-  large-data sampling used by descriptors. The caller's random-number
-  state is preserved.
+  Positive integer controlling initializations and any deterministic
+  window/coreset sampling. The caller's random-number state is
+  preserved.
 
 - allow_extrapolation:
 
-  Logical. Away from the validated numerical grid, retain conditional
-  simulation-reference values in `reference_reliability`, labelled as
-  unvalidated interpolation or extrapolation. This never establishes
-  reliability for the analysed distribution and does not override
-  feature or output-support guards.
+  Logical (`drop-37` workflow only); expose off-grid
+  simulation-reference values in `reference_reliability` without
+  claiming distributional validity.
 
 - verbose:
 
-  Logical; report progress while computing a new curve.
+  Logical; report progress while computing a trajectory.
 
 - max_working_bytes:
 
-  Positive finite working-memory guard for the exact descriptors
-  (default 512 MiB). The estimate is not a guarantee of total process
-  memory and excludes the externally loaded forests. The frozen
-  global-distance summaries use a seeded sample of 2000 rows when N \>
-  2000; partition distances remain exact. This distinction is recorded
-  in the resource diagnostics. No additional approximation bypasses the
-  guard.
+  Positive finite working-memory guard for the `drop-37` exact
+  descriptors (default `512 MiB`; unused by the streaming `v4.3.0`
+  extractor).
 
 ## Value
 
-An object of class `"amd_prediction"` containing the AMD curve, proposed
-numerically resolved density-mode count `K`, separate structure and
-exact-modal-count conditional reference estimates. `reliability` remains
-`NA` because applicability to the analysed distribution has not been
-established. `reference_reliability` contains the own-calibrator values
-subject to applicability guards. `agreement` contains forest vote
-fractions, not probabilities of correctness. `has_structure` is retained
-as a compatibility alias for `proposed_multiple_modes`. The object
-includes candidate scores, five-seed proposals, diagnostics, and
-applicability.
+An object of class `"amd_prediction"`. For `v4.3.0` bundles, includes
+`proposed_k`, `primary_conformal_interval_90` (90% Mondrian Ordinal
+Hull), `primary_conformal_interval_95`, `conformal_set_90`
+(APS-Mondrian), `posterior`, `m_star`, `d_bulk`, `one_vs_several_call`,
+`reference_reliability`, `reliability`, `agreement`, `applicability`,
+`curve`, and `diagnostics`.
 
 ## Details
 
-This function does not replace inspection of the AMD curve, does not
-claim that its proposal is ground truth, and does not assign
-observations. When `K > 1` is proposed, use
-[`assign_configurations()`](https://mmendoza1967.github.io/AMDconfigurations/reference/assign_configurations.md)
-with the returned curve and a scientifically justified `c`.
-
-The drop-37 forests omit 37 dimensional descriptors and use the
-corrected missing-left-pair convention. Their own correctness
-calibrators were fitted only on selection populations. A subsequent
-fixed-reader prospective bank gave 68.51 percent exact-count accuracy
-versus 70.91 percent mean reference confidence. A controlled
-distribution challenge gave 60.53 versus 66.71 percent. Thus the
-calibrated values cannot certify accuracy for a new distribution merely
-because N and D match the simulation grid.
-
-Continuous exact-K and one/several values remain available separately in
-`reference_reliability`; no certainty threshold chooses or rejects K. By
-default these reference values are suppressed outside N = 150 or 600, D
-= 2, 6 or 15, assessed output support K=1:8, or assessed feature
-conditions. The mechanical candidate range remains 1:14. Departures from
-omitted training-constant predictors also suppress reference values.
-Neither forest unanimity nor a large reference value establishes
-distributional applicability. Count correctness does not validate FCM
-assignments or the scientific meaning of empirical configurations. See
-the installed `READER_EVIDENCE.txt` for evidence and limits.
-
-Supplying a compatible curve avoids its 260 principal fits. The
-additional five computational restarts per c required by the reader are
-still run; these are not a bootstrap or other sample-level stability
-analysis. Curve checks establish row/dimension and objective consistency
-with the supplied data, not a cryptographic identity of a separately
-created data file.
+In both generations, the target is the population density-mode count of
+the synthetic oracle reference, distinct from generating mixture
+components and from empirical configurations of the fitted FCM
+partition. For `v4.3.0`, finite-sample per-true-band split-conformal
+coverage (`>= 1 - alpha`) holds under within-band exchangeability of the
+true-label nonconformity scores with the `cal_B` reference calibration
+scores; end-to-end raw-matrix evaluation in R uses R's native
+`Mersenne-Twister` stream and norm-guarded canonical frame rather than
+Python's `PCG64` calibration stream, so its raw-matrix coverage is
+backed by empirical prospective validation on blind synthetic cohorts
+rather than an analytical cross-PRNG guarantee. Reliability and coverage
+for arbitrary real-world distributions remain unestablished, and neither
+the numerical AMD peak nor a certainty threshold acts as an automatic
+`K` decision rule. When assigning observations to empirical
+configurations, pass a
+[`compute_amd_curve()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_amd_curve.md)
+object and an explicitly justified `c` to
+[`assign_configurations()`](https://mmendoza1967.github.io/AMDconfigurations/reference/assign_configurations.md).

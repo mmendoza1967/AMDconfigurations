@@ -1,12 +1,15 @@
-# Load the optional drop-37 AMD reader
+# Load an external AMD reader bundle (v4.3.0 or drop-37 v3)
 
-Loads the external model bundle used by
+Loads the external frozen model bundle used by
 [`predict_amd()`](https://mmendoza1967.github.io/AMDconfigurations/reference/predict_amd.md).
-The large fitted random forests are deliberately not embedded in the
-base package. Loading verifies a caller-supplied SHA-256, validates the
-model and preprocessing contracts, and never downloads or refits a
-model. Historical v1/v2 bundles remain reproducible with their matching
-historical package versions.
+Both the pure-R spectral-adaptive streaming reader bundle
+(`amd_predictor_bundle_v430`, five model families + split-conformal
+Mondrian Ordinal Hull quantiles, requiring no external ML packages) and
+the `0.4.0` drop-37 bundle (`amd_predictor_bundle_v3_drop37`, requiring
+`ranger` at prediction time) are supported. Loading verifies a
+caller-supplied SHA-256, validates the model and feature contracts, and
+never downloads or refits a model. Historical v1/v2 bundles remain
+reproducible with their matching historical package versions.
 
 ## Usage
 
@@ -18,7 +21,8 @@ load_amd_predictor(path, sha256)
 
 - path:
 
-  Path to an `amd_predictor_bundle_v3_drop37` RDS file.
+  Path to an `amd_predictor_bundle_v430` or
+  `amd_predictor_bundle_v3_drop37` RDS file.
 
 - sha256:
 
@@ -27,4 +31,5 @@ load_amd_predictor(path, sha256)
 
 ## Value
 
-An object of class `"amd_predictor"`.
+An object inheriting from class `"amd_predictor"` (and
+`"amd_predictor_v430"` for `v4.3.0` bundles).

@@ -13,8 +13,11 @@
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/amd_reproducibility_manifest.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/amd_score.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/assign_configurations.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/compute_adaptive_fuzzifier.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/compute_amd_curve.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/compute_canonical_m2_curve_streaming.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/diagnose_amd.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/identify_vi_amd.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/index.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/load_amd_predictor.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/plot.amd_curve.html</loc></url>
@@ -24,7 +27,10 @@
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_curve.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_diagnostics.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_prediction.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_vi_verification.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.summary.amd_vi_verification.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/summary.amd_curve.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/summary.amd_prediction.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/summary.amd_vi_verification.html</loc></url>
 </urlset>
 

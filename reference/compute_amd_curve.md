@@ -82,7 +82,12 @@ compute_amd_curve(
 
 - m:
 
-  Fuzziness parameter; must be greater than one.
+  Fuzziness parameter; either one finite number greater than one
+  (default `2`) or `"adaptive"`, which evaluates Design Rule 1 of
+  `AMD Reader v4.3.0` via
+  [`compute_adaptive_fuzzifier()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_adaptive_fuzzifier.md)
+  and records the resulting `m_star` and spectral bulk summary in
+  `settings`.
 
 - preselect_top_sd:
 

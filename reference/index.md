@@ -12,12 +12,20 @@
   : Compute Average Membership Degree from soft memberships
 - [`assign_configurations()`](https://mmendoza1967.github.io/AMDconfigurations/reference/assign_configurations.md)
   : Assign observations to a user-selected number of configurations
+- [`compute_adaptive_fuzzifier()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_adaptive_fuzzifier.md)
+  : Compute Spectral Bulk Participation Dimension and Adaptive Fuzzifier
+  m\*
 - [`compute_amd_curve()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_amd_curve.md)
   : Compute an Average Membership Degree (AMD) curve
+- [`compute_canonical_m2_curve_streaming()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_canonical_m2_curve_streaming.md)
+  : Compute Canonical Fixed m = 2 Streaming AMD Curve on Large Matrices
 - [`diagnose_amd()`](https://mmendoza1967.github.io/AMDconfigurations/reference/diagnose_amd.md)
   : Describe an AMD curve and its stored partitions
+- [`identify_vi_amd()`](https://mmendoza1967.github.io/AMDconfigurations/reference/identify_vi_amd.md)
+  : Identify and Non-Circularly Verify Modal-Informative Variables
+  (VI-UNIFIED-2.1.0)
 - [`load_amd_predictor()`](https://mmendoza1967.github.io/AMDconfigurations/reference/load_amd_predictor.md)
-  : Load the optional drop-37 AMD reader
+  : Load an external AMD reader bundle (v4.3.0 or drop-37 v3)
 - [`plot(`*`<amd_curve>`*`)`](https://mmendoza1967.github.io/AMDconfigurations/reference/plot.amd_curve.md)
   : Plot method for AMD curve objects
 - [`plot(`*`<amd_prediction>`*`)`](https://mmendoza1967.github.io/AMDconfigurations/reference/plot.amd_prediction.md)
@@ -32,7 +40,13 @@
   : Print descriptive AMD diagnostics
 - [`print(`*`<amd_prediction>`*`)`](https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_prediction.md)
   : Print an optional AMD reader result
+- [`print(`*`<amd_vi_verification>`*`)`](https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_vi_verification.md)
+  : Print an informative-variable verification result
+- [`print(`*`<summary.amd_vi_verification>`*`)`](https://mmendoza1967.github.io/AMDconfigurations/reference/print.summary.amd_vi_verification.md)
+  : Print a summary of an informative-variable verification result
 - [`summary(`*`<amd_curve>`*`)`](https://mmendoza1967.github.io/AMDconfigurations/reference/summary.amd_curve.md)
   : Summarise an AMD curve object
 - [`summary(`*`<amd_prediction>`*`)`](https://mmendoza1967.github.io/AMDconfigurations/reference/summary.amd_prediction.md)
   : Summarise an optional AMD reader result
+- [`summary(`*`<amd_vi_verification>`*`)`](https://mmendoza1967.github.io/AMDconfigurations/reference/summary.amd_vi_verification.md)
+  : Summarise an informative-variable verification result
