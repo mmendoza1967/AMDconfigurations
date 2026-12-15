@@ -2,23 +2,29 @@
 % Please edit documentation in R/amd_predictor.R
 \name{load_amd_predictor}
 \alias{load_amd_predictor}
-\title{Load the optional drop-37 AMD reader}
+\title{Load an external AMD reader bundle (v4.3.0 or drop-37 v3)}
 \usage{
 load_amd_predictor(path, sha256)
 }
 \arguments{
-\item{path}{Path to an \code{amd_predictor_bundle_v3_drop37} RDS file.}
+\item{path}{Path to an \code{amd_predictor_bundle_v430} or
+\code{amd_predictor_bundle_v3_drop37} RDS file.}
 
 \item{sha256}{Expected 64-character SHA-256 from the matching bundle manifest.
 The optional package \code{digest} is required for this integrity check.}
 }
 \value{
-An object of class \code{"amd_predictor"}.
+An object inheriting from class \code{"amd_predictor"} (and
+\code{"amd_predictor_v430"} for \code{v4.3.0} bundles).
 }
 \description{
-Loads the external model bundle used by \code{\link[=predict_amd]{predict_amd()}}. The large fitted
-random forests are deliberately not embedded in the base package. Loading
-verifies a caller-supplied SHA-256, validates the model and preprocessing
-contracts, and never downloads or refits a model. Historical v1/v2 bundles
-remain reproducible with their matching historical package versions.
+Loads the external frozen model bundle used by \code{\link[=predict_amd]{predict_amd()}}. Both the
+pure-R spectral-adaptive streaming reader bundle (\code{amd_predictor_bundle_v430},
+five model families + split-conformal Mondrian Ordinal Hull quantiles,
+requiring no external ML packages) and the \verb{0.4.0} drop-37 bundle
+(\code{amd_predictor_bundle_v3_drop37}, requiring \code{ranger} at prediction time)
+are supported. Loading verifies a caller-supplied SHA-256, validates the
+model and feature contracts, and never downloads or refits a model.
+Historical v1/v2 bundles remain reproducible with their matching historical
+package versions.
 }

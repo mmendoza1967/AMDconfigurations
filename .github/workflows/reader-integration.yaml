@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Versioned GitHub release containing the drop-37 v3 model asset'
+        description: 'Versioned GitHub release containing the v4.3.0 model asset'
         required: true
-        default: 'v0.4.0'
+        default: 'v0.5.0'
         type: string
 
 name: External reader integration
@@ -28,27 +28,40 @@ jobs:
     permissions:
       contents: write
     env:
-      AMD_RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name || 'v0.4.0' }}
+      AMD_RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name || 'v0.5.0' }}
     steps:
-      - name: Fetch the explicitly versioned model, including a private draft
+      - name: Fetch versioned v4.3.0 (including private draft) and v0.4.0 drop-37 models
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$AMD_RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          asset_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+          releases_json=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+
+          v43_id=$(printf '%s' "$releases_json" |
             jq -r --arg tag "$AMD_RELEASE_TAG" '.[] | select(.tag_name == $tag) |
-              .assets[] | select(.name == "amd_predictor_bundle_v3_drop37.rds") | .id')
-          [[ "$asset_id" =~ ^[0-9]+$ ]]
+              .assets[] | select(.name == "amd_predictor_bundle_v430.rds") | .id')
+          [[ "$v43_id" =~ ^[0-9]+$ ]]
           gh api -H 'Accept: application/octet-stream' \
-            "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" \
+            "repos/$GITHUB_REPOSITORY/releases/assets/$v43_id" \
+            > "$RUNNER_TEMP/amd_predictor_bundle_v430.rds"
+          echo '3c2e205100cfc4788661747b8cd033f746f4ab595088376356fd4ec45e339dcf  '"$RUNNER_TEMP/amd_predictor_bundle_v430.rds" | sha256sum --check
+
+          v3_id=$(printf '%s' "$releases_json" |
+            jq -r '.[] | select(.tag_name == "v0.4.0") |
+              .assets[] | select(.name == "amd_predictor_bundle_v3_drop37.rds") | .id')
+          [[ "$v3_id" =~ ^[0-9]+$ ]]
+          gh api -H 'Accept: application/octet-stream' \
+            "repos/$GITHUB_REPOSITORY/releases/assets/$v3_id" \
             > "$RUNNER_TEMP/amd_predictor_bundle_v3_drop37.rds"
           echo '3407a5a55c30a70e150afaa16a52ee4f2c8d3ed265941f3af8c4cb9d0c99035f  '"$RUNNER_TEMP/amd_predictor_bundle_v3_drop37.rds" | sha256sum --check
       - uses: actions/upload-artifact@v4
         with:
-          name: frozen-drop37-reader
-          path: ${{ runner.temp }}/amd_predictor_bundle_v3_drop37.rds
+          name: frozen-amd-readers
+          path: |
+            ${{ runner.temp }}/amd_predictor_bundle_v430.rds
+            ${{ runner.temp }}/amd_predictor_bundle_v3_drop37.rds
           retention-days: 1
           if-no-files-found: error
   reader-integration:
@@ -61,8 +74,7 @@ jobs:
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
-      # Model releases are independent of documentation-only package patches.
-      AMD_RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name || 'v0.4.0' }}
+      AMD_RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name || 'v0.5.0' }}
     steps:
       - uses: actions/checkout@v4
       - uses: r-lib/actions/setup-pandoc@v2
@@ -76,19 +88,25 @@ jobs:
           needs: check
       - uses: actions/download-artifact@v4
         with:
-          name: frozen-drop37-reader
+          name: frozen-amd-readers
           path: ${{ runner.temp }}
-      - name: Verify the external model
+      - name: Verify both external models (v4.3.0 and backward-compatible drop-37)
         shell: Rscript {0}
         run: |
           manifest <- jsonlite::read_json("models/manifest.json", simplifyVector = TRUE)
           tag <- Sys.getenv("AMD_RELEASE_TAG")
           stopifnot(grepl("^v[0-9]+[.][0-9]+[.][0-9]+$", tag))
-          model <- file.path(Sys.getenv("RUNNER_TEMP"), manifest$file)
-          stopifnot(file.info(model)$size == manifest$bytes,
-                    digest::digest(file = model, algo = "sha256") == manifest$sha256)
-          writeLines(c(paste0("AMD_PREDICTOR_BUNDLE=", model),
-                       paste0("AMD_PREDICTOR_SHA256=", manifest$sha256)),
+          model_v43 <- file.path(Sys.getenv("RUNNER_TEMP"), manifest$file)
+          stopifnot(file.info(model_v43)$size == manifest$bytes,
+                    digest::digest(file = model_v43, algo = "sha256") == manifest$sha256)
+          drop_info <- manifest$backward_compatible_drop37_bundle
+          model_v3 <- file.path(Sys.getenv("RUNNER_TEMP"), drop_info$file)
+          stopifnot(file.info(model_v3)$size == drop_info$bytes,
+                    digest::digest(file = model_v3, algo = "sha256") == drop_info$sha256)
+          writeLines(c(paste0("AMD_PREDICTOR_V430_BUNDLE=", model_v43),
+                       paste0("AMD_PREDICTOR_V430_SHA256=", manifest$sha256),
+                       paste0("AMD_PREDICTOR_BUNDLE=", model_v3),
+                       paste0("AMD_PREDICTOR_SHA256=", drop_info$sha256)),
                      Sys.getenv("GITHUB_ENV"), useBytes = TRUE)
       - uses: r-lib/actions/check-r-package@v2
         with:

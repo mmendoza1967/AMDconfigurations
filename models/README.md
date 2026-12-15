@@ -1,29 +1,37 @@
-# Drop-37 optional AMD reader
+# Optional external AMD reader bundles (v4.3.0 and drop-37 v3)
 
-The model is `amd_predictor_bundle_v3_drop37.rds`, compatible with 0.4.0 and
-the frozen 0.3.0 package. This directory contains its manifest, not the binary.
-The package does not download models or train forests.
+`AMDconfigurations 0.5.0` never embeds or automatically downloads large fitted
+models. `load_amd_predictor(path, sha256)` and `predict_amd(data, predictor)`
+support two SHA-256-verified external `.rds` bundles:
 
-The file is 51,787,778 bytes. Its SHA-256 is
-`3407a5a55c30a70e150afaa16a52ee4f2c8d3ed265941f3af8c4cb9d0c99035f`.
+1. **`AMD Reader v4.3.0` (`amd_predictor_bundle_v430.rds`, `manifest_v430.json`)**:
+   - Size: `23,835,548` bytes (`22.73 MiB`).
+   - SHA-256: `3c2e205100cfc4788661747b8cd033f746f4ab595088376356fd4ec45e339dcf`.
+   - Permanent data & model archive: `doi:10.5281/zenodo.25162719`.
+   - Evaluated in 100% pure base R (`NeedsCompilation: no`; requires neither
+     Python/`reticulate` nor `ranger`).
+   - Combines the linear-memory `Theta(N D c)` per-pass streaming coreset and
+     spectral-adaptive fuzzifier `m*(D_bulk, n_win)` trajectory extractor (54
+     similarity-invariant descriptors + 10 curve-context descriptors = 64
+     features across `c = 1..16`) with the frozen five-family ensemble
+     (`McFadden`, `HGB`, `ExtraTrees`, `RandomForest`, `MLP`), OOD novelty
+     tempering, separate calibrated `one/several` and `exact-K` certainties,
+     APS-Mondrian sets, and contiguous band-conditional **Mondrian Ordinal
+     Hulls** `I_M^0.90(X)` and `I_M^0.95(X)` calibrated on 955 held-out `cal_B`
+     populations (`0 / 1,929` prospective blind mismatches vs. the reference
+     Python production archive).
 
-Five 1000-tree forests were trained on 1725 discovery populations spanning
-all six families, using 194 raw and 231 processed predictors. Their own
-exact-K and one/several calibrators were fitted on 1721 selection populations.
-Family-exclusion models and calibrators are not used.
+2. **`drop-37` v3 reader (`amd_predictor_bundle_v3_drop37.rds`, `manifest.json`)**:
+   - Size: `51,787,778` bytes.
+   - SHA-256: `3407a5a55c30a70e150afaa16a52ee4f2c8d3ed265941f3af8c4cb9d0c99035f`.
+   - Retained with 100% backward compatibility from `0.4.0` (fixed `m = 2`,
+     `c = 2..14`, five 1000-tree `ranger` forests over 194 raw / 231 processed
+     predictors).
 
-The target remains population density-mode count. The package reports the
-proposal and forest agreement separately from conditional simulation-reference
-values. Reliability for the analysed distribution is not established by matching
-N,D or by unanimous votes. Existing feature, numeric and output guards apply to
-reference values. No confidence cutoff or numerical AMD peak chooses K.
+In both generations, empirical configurations of a fitted FCM partition remain
+distinct from generator components, population density modes, and modal basins;
+finite-sample split-conformal coverage and calibrated certainties rely on
+exchangeability with the synthetic calibration bank and are not claimed as
+certified reliability for arbitrary real-world distributions.
 
-See `inst/READER_EVIDENCE.txt` for the completed common-unit, prospective and
-distribution-challenge assessments. The frozen model metadata describes its
-assembly evidence; later assessments are documented without changing its hash.
-Empirical configurations refer to the fitted FCM partition, and are distinct
-from density modes, modal basins and generating components.
-
-Model: CC BY 4.0, Manuel Mendoza. Package code: MIT.
-Historical v1/v2 models require their matching historical package versions.
-Public publication status is recorded separately from local package checks.
+Models: CC BY 4.0, Manuel Mendoza. Package code: MIT.

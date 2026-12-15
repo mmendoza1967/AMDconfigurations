@@ -1,3 +1,53 @@
+# AMDconfigurations 0.5.0
+
+## Spectral-adaptive fuzzifier, streaming curves, and pure-R AMD Reader v4.3.0
+
+- Added `compute_adaptive_fuzzifier()` implementing Design Rule 1 of
+  `AMD Reader v4.3.0`: Satterthwaite isolation-guarded radial winsorization,
+  Gavish-Donoho / BBP iterative spike deflation, fourth-order 4-index
+  U-statistic bulk participation dimension `D_bulk`, smooth sphericity blending,
+  and the closed-form BBP / Tracy-Widom fuzzifier `m*(D_bulk, n_win)` in
+  `(1, 2]`.
+- `compute_amd_curve()` retains `m = 2` and its exact 12-argument signature by
+  default, and now also accepts `m = "adaptive"`, recording `m_mode = "adaptive"`
+  and `adaptive_spectrum` in `settings`.
+- Added `compute_canonical_m2_curve_streaming()` for linear-memory `Theta(N D c)`
+  per-pass Bachem-Lucic-Krause coreset and chunked Bezdek streaming refinement
+  at fixed `m = 2` without `O(N^2)` pairwise distance matrices.
+- Extended `load_amd_predictor()` and `predict_amd()` to support external
+  `amd_predictor_bundle_v430.rds` bundles in 100% pure base R (zero Python,
+  `reticulate`, or `ranger` dependency; `digest` verifies the trusted SHA-256),
+  delivering the five-family ensemble (`McFadden`, `HGB`, `ExtraTrees`,
+  `RandomForest`, `MLP`), OOD novelty tempering, two separate logistic
+  correctness calibrators (`one/several` and `exact-K`), APS-Mondrian sets, and
+  contiguous five-band (`K in {1}`, `{2,3}`, `{4..6}`, `{7..9}`, `{10..16}`)
+  true-`K` band-conditional **Mondrian Ordinal Hulls** `I_M^0.90(X)`
+  (`primary_conformal_interval_90`) and `I_M^0.95(X)`
+  (`primary_conformal_interval_95`) over `K in 1:16`. Finite-sample
+  per-true-band split-conformal coverage (`>= 1 - alpha`) holds under
+  within-band exchangeability of the true-label nonconformity scores with the
+  synthetic `cal_B` calibration scores; raw-matrix evaluation in R uses R's
+  `Mersenne-Twister` stream and norm-guarded canonical frame and is supported by
+  empirical prospective blind validation, while coverage for arbitrary
+  real-world distributions remains unestablished.
+- Full backward compatibility with `0.4.0` `amd_predictor_bundle_v3_drop37.rds`
+  bundles, historical `0.1.0` curve objects, and all existing `0.4.0` contracts
+  and terminology safeguards (`reliability` remains `NA` for arbitrary real
+  distributions; empirical FCM configurations remain distinct from generator
+  components and population density modes).
+
+## Non-circular informative-variable identifier and verifier (VI-UNIFIED-2.1.0)
+
+- Added `identify_vi_amd()` (with `print` and `summary` S3 methods) in 100% base
+  R for strictly non-circular three-split (`D -> V -> E`) identification and
+  held-out confirmation of variable subsets departing from a six-model unimodal
+  null envelope across both discrete/compositional count matrices
+  (`D`-only lattice detection, strict `S`-excluded complement exposure offsets
+  `o_i`, NB log-linear factors and 1D/2D curved NB manifolds) and continuous
+  matrices (Woodbury Student-`t` factors, Sinh-Arcsinh skew-`t` warps, and 1D
+  curved Student-`t` manifolds), returning `$X_selected_amd` ready for
+  downstream `compute_amd_curve()` or `predict_amd()`.
+
 # AMDconfigurations 0.4.0
 
 - Separated modal-count proposals, forest agreement, conditional simulation

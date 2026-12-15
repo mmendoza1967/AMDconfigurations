@@ -16,6 +16,10 @@
   force(expr)
 }
 
+.amd_with_seed <- function(seed, expr) {
+  .with_preserved_seed(as.integer(seed), expr)
+}
+
 .validate_amd_seeds <- function(seeds, required) {
   if (!is.numeric(seeds) ||
       length(seeds) < required ||

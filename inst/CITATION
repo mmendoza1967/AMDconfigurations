@@ -20,10 +20,24 @@ bibentry(
 )
 
 bibentry(
+  bibtype = "Misc",
+  title = "Spectral-Adaptive Average Membership Degree Curves and Split-Conformal Trajectory Readers for High-Dimensional Modal Count Estimation (Reproducibility Archive)",
+  author = person("Manuel", "Mendoza"),
+  publisher = "Zenodo",
+  year = "2026",
+  doi = "10.5281/zenodo.25162719",
+  textVersion = paste(
+    "Mendoza, M. (2026).",
+    "Spectral-Adaptive Average Membership Degree Curves and Split-Conformal Trajectory Readers for High-Dimensional Modal Count Estimation (Reproducibility Archive).",
+    "Zenodo. doi:10.5281/zenodo.25162719"
+  )
+)
+
+bibentry(
   bibtype = "Manual",
   title = "AMDconfigurations: Geometric Analysis of Configurations in High-Dimensional Spaces",
   author = person("Manuel", "Mendoza"),
   year = "2026",
-  note = "R package version 0.4.0",
+  note = "R package version 0.5.0",
   url = "https://CRAN.R-project.org/package=AMDconfigurations"
 )

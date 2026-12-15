@@ -46,7 +46,10 @@
 #'   public 0.1.0 function. It has no effect when `plot_curve = FALSE`.
 #' @param scale_data Logical; standardize variables before fitting.
 #' @param iter_max Positive integer maximum number of fuzzy c-means iterations.
-#' @param m Fuzziness parameter; must be greater than one.
+#' @param m Fuzziness parameter; either one finite number greater than one
+#'   (default `2`) or `"adaptive"`, which evaluates Design Rule 1 of
+#'   `AMD Reader v4.3.0` via [compute_adaptive_fuzzifier()] and records the
+#'   resulting `m_star` and spectral bulk summary in `settings`.
 #' @param preselect_top_sd Optional positive integer. If supplied, retain only
 #'   the variables with the largest standard deviations before optional
 #'   scaling. Retained variables are ordered by decreasing standard deviation;
@@ -156,8 +159,12 @@ compute_amd_curve <- function(data,
   if (any(!is.finite(X))) {
     stop("data contains non-finite values.", call. = FALSE)
   }
-  if (length(m) != 1L || !is.finite(m) || m <= 1) {
-    stop("m must be one finite number greater than one.", call. = FALSE)
+  is_adaptive_m <- is.character(m) && length(m) == 1L && identical(m, "adaptive")
+  if (!is_adaptive_m && (length(m) != 1L || !is.numeric(m) || !is.finite(m) || m <= 1)) {
+    stop('m must be one finite number greater than one, or "adaptive".', call. = FALSE)
+  }
+  if (is_adaptive_m && nrow(X) < 5L) {
+    stop('m = "adaptive" requires at least 5 complete rows.', call. = FALSE)
   }
 
   if (length(omitted_rows) > 0L) {
@@ -210,6 +217,12 @@ compute_amd_curve <- function(data,
   }
   seed_matrix <- .prepare_amd_curve_seeds(seeds, its, ks)
   .warn_duplicate_start_seeds(seed_matrix)
+
+  adaptive_spectrum <- NULL
+  if (is_adaptive_m) {
+    adaptive_spectrum <- compute_adaptive_fuzzifier(X, seed = seed_matrix[1L, 1L])
+    m <- adaptive_spectrum$m_star
+  }
 
   dim_names <- list(
     paste0("start_", seq_len(its)),
@@ -364,6 +377,10 @@ compute_amd_curve <- function(data,
       seed_input_format = seed_input_format
     )
   )
+  if (is_adaptive_m) {
+    out$settings$m_mode <- "adaptive"
+    out$settings$adaptive_spectrum <- adaptive_spectrum
+  }
 
   class(out) <- "amd_curve"
   out
