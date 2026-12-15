@@ -155,19 +155,25 @@
   invisible(TRUE)
 }
 
-#' Load the optional drop-37 AMD reader
+#' Load an external AMD reader bundle (v4.3.0 or drop-37 v3)
 #'
-#' Loads the external model bundle used by [predict_amd()]. The large fitted
-#' random forests are deliberately not embedded in the base package. Loading
-#' verifies a caller-supplied SHA-256, validates the model and preprocessing
-#' contracts, and never downloads or refits a model. Historical v1/v2 bundles
-#' remain reproducible with their matching historical package versions.
+#' Loads the external frozen model bundle used by [predict_amd()]. Both the
+#' pure-R spectral-adaptive streaming reader bundle (`amd_predictor_bundle_v430`,
+#' five model families + split-conformal Mondrian Ordinal Hull quantiles,
+#' requiring no external ML packages) and the `0.4.0` drop-37 bundle
+#' (`amd_predictor_bundle_v3_drop37`, requiring `ranger` at prediction time)
+#' are supported. Loading verifies a caller-supplied SHA-256, validates the
+#' model and feature contracts, and never downloads or refits a model.
+#' Historical v1/v2 bundles remain reproducible with their matching historical
+#' package versions.
 #'
-#' @param path Path to an `amd_predictor_bundle_v3_drop37` RDS file.
+#' @param path Path to an `amd_predictor_bundle_v430` or
+#'   `amd_predictor_bundle_v3_drop37` RDS file.
 #' @param sha256 Expected 64-character SHA-256 from the matching bundle manifest.
 #'   The optional package `digest` is required for this integrity check.
 #'
-#' @return An object of class `"amd_predictor"`.
+#' @return An object inheriting from class `"amd_predictor"` (and
+#'   `"amd_predictor_v430"` for `v4.3.0` bundles).
 #' @export
 load_amd_predictor <- function(path, sha256) {
   if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path) ||
@@ -188,27 +194,19 @@ load_amd_predictor <- function(path, sha256) {
          call. = FALSE)
   }
   bundle <- readRDS(path)
-  .amd_validate_predictor_bundle(bundle)
+  if (is.list(bundle) && identical(bundle$schema, "amd_predictor_bundle_v430")) {
+    .amd_v43_validate_bundle(bundle)
+    bundle_classes <- c("amd_predictor_v430", "amd_predictor", "list")
+  } else {
+    .amd_validate_predictor_bundle(bundle)
+    bundle_classes <- c("amd_predictor", "list")
+  }
   attr(bundle, "source_path") <- normalizePath(
     path, winslash = "/", mustWork = TRUE
   )
   attr(bundle, "sha256") <- actual_sha256
-  class(bundle) <- c("amd_predictor", "list")
+  class(bundle) <- bundle_classes
   bundle
-}
-
-.amd_with_seed <- function(seed, expression) {
-  had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  if (had_seed) old_seed <- get(".Random.seed", envir = .GlobalEnv)
-  on.exit({
-    if (had_seed) {
-      assign(".Random.seed", old_seed, envir = .GlobalEnv)
-    } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-      rm(".Random.seed", envir = .GlobalEnv)
-    }
-  }, add = TRUE)
-  set.seed(as.integer(seed))
-  force(expression)
 }
 
 .amd_predictor_seed_plan <- function(seed, numeric_candidates,
@@ -676,79 +674,254 @@ load_amd_predictor <- function(path, sha256) {
        estimate_is_memory_guarantee = FALSE)
 }
 
+.predict_amd_v430 <- function(data, predictor, curve = NULL, seed = 2026L,
+                              verbose = TRUE, call_obj = NULL) {
+  .amd_v43_validate_bundle(predictor)
+  if (length(verbose) != 1L || is.na(verbose) || !is.logical(verbose)) {
+    stop("verbose must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (length(seed) != 1L || !is.finite(seed) || seed < 1 ||
+      seed != floor(seed) || seed > .Machine$integer.max) {
+    stop("seed must be one positive integer.", call. = FALSE)
+  }
+  if (!is.null(curve)) {
+    stop("AMD Reader v4.3.0 computes its own streaming spectral-adaptive m* trajectory directly from data; leave curve = NULL.",
+         call. = FALSE)
+  }
+
+  prepared <- .amd_predictor_data(data)
+  if (length(prepared$omitted_rows) > 0L) {
+    warning(
+      length(prepared$omitted_rows),
+      " row(s) with missing values were omitted before prediction.",
+      call. = FALSE
+    )
+  }
+  X <- prepared$data
+  if (verbose) {
+    cat(sprintf("Extracting AMD Reader v4.3.0 streaming trajectory (N = %d, D = %d)...\n",
+                nrow(X), ncol(X)))
+  }
+
+  ext <- .amd_v43_extract_candidate_features(
+    X, cfg = predictor$extractor_cfg, seed = as.integer(seed)
+  )
+  pr <- .amd_v43_predict_from_features(predictor, ext$features, n_obs = nrow(X))
+
+  c_vals <- ext$curve$c_values
+  amd_mstar <- stats::setNames(
+    vapply(c_vals, function(cv) ext$curve$per_c[[cv]]$amd, numeric(1L)),
+    as.character(c_vals)
+  )
+  amd_excess <- stats::setNames(
+    vapply(c_vals, function(cv) ext$curve$per_c[[cv]]$amd_excess, numeric(1L)),
+    as.character(c_vals)
+  )
+  amd_bulk_excess <- stats::setNames(
+    vapply(c_vals, function(cv) ext$curve$per_c[[cv]]$amd_bulk_excess, numeric(1L)),
+    as.character(c_vals)
+  )
+  null_amd_mean <- stats::setNames(
+    vapply(c_vals, function(cv) ext$curve$per_c[[cv]]$null_amd_mean, numeric(1L)),
+    as.character(c_vals)
+  )
+  num_peak <- as.integer(c_vals[[which.max(amd_mstar)]])
+  spec <- ext$curve$spectrum
+
+  curve_summary <- list(
+    curve = amd_mstar,
+    amd_excess = amd_excess,
+    amd_bulk_excess = amd_bulk_excess,
+    null_amd_mean = null_amd_mean,
+    c_peak = num_peak,
+    m_star = spec$m_star,
+    p_star = spec$p_star,
+    d_bulk = spec$d_bulk,
+    d_eff_total = spec$d_eff_total,
+    n_spikes = spec$n_spikes,
+    backend = "streaming_coreset_adaptive_fcm_v430"
+  )
+
+  fam_k <- pr$family_top_k
+  per_fam <- data.frame(
+    family = names(fam_k),
+    prediction = as.integer(fam_k),
+    stringsAsFactors = FALSE
+  )
+  cand_df <- data.frame(
+    candidate_c = seq_along(pr$posterior_array),
+    mean_score = as.double(pr$posterior_array),
+    posterior = as.double(pr$posterior_array),
+    stringsAsFactors = FALSE
+  )
+
+  app <- list(
+    applicability_tier = pr$applicability_tier,
+    proposal_status = paste0("v430_", pr$applicability_tier),
+    ood_novelty_pvalue = pr$ood_novelty_pvalue,
+    ood_score = pr$ood_score,
+    novelty_in_domain_p_ge_005 = pr$novelty_in_domain_p_ge_005,
+    small_sample_anisotropy_caution = pr$small_sample_anisotropy_caution,
+    N = nrow(X),
+    D = ncol(X),
+    assessed_N_range = predictor$contract$n_campaign_range,
+    assessed_D_range = predictor$contract$d_campaign_range,
+    distribution_status = "exchangeability_with_synthetic_calibration_bank_not_established_for_real_data",
+    count_correctness_validates_assignments = FALSE
+  )
+
+  out <- list(
+    reader_generation = "v4.3.0",
+    proposed_k = as.integer(pr$k_hat),
+    has_structure = isTRUE(pr$k_hat > 1L),
+    proposed_multiple_modes = isTRUE(pr$k_hat > 1L),
+    one_vs_several_call = pr$one_vs_several_call,
+    p_several_modes = pr$p_several_modes,
+    raw_p_several_modes = pr$raw_p_several_modes,
+    primary_conformal_interval_90 = pr$primary_conformal_interval_90,
+    primary_conformal_interval_95 = pr$primary_conformal_interval_95,
+    conformal_set_90 = pr$conformal_set_90,
+    conformal_set_95 = pr$conformal_set_95,
+    conformal_interval_90_global_ordinal = pr$conformal_interval_90_global_ordinal,
+    conformal_interval_95_global_ordinal = pr$conformal_interval_95_global_ordinal,
+    posterior = pr$posterior_array,
+    top2_candidates = pr$top2_candidates,
+    m_star = spec$m_star,
+    d_bulk = spec$d_bulk,
+    spectrum = spec,
+    reliability = list(
+      one_several = NA_real_,
+      structure = NA_real_,
+      exact_k = NA_real_,
+      status = "not_established_for_analysed_distribution"
+    ),
+    reference_reliability = list(
+      one_several = pr$one_vs_several_certainty,
+      exact_k = pr$exact_k_certainty,
+      status = paste0("split_calibrated_synthetic_reference_", pr$applicability_tier)
+    ),
+    agreement = list(
+      exact_k = mean(fam_k == pr$k_hat),
+      one_several = mean((fam_k > 1L) == (pr$k_hat > 1L)),
+      family_top_k = fam_k,
+      epistemic_js_divergence = pr$epistemic_js_divergence,
+      interpretation = "Agreement across five model families; not probability of correctness."
+    ),
+    curve = curve_summary,
+    numerical_peak = num_peak,
+    candidate_scores = cand_df,
+    per_forest = per_fam,
+    per_family = per_fam,
+    diagnostics = list(
+      candidate_features = ext$features,
+      per_family_posteriors = pr$per_family_posteriors,
+      stability = ext$stability,
+      valleys = ext$valleys,
+      seed = as.integer(seed),
+      omitted_rows = prepared$omitted_rows,
+      complete_rows = prepared$complete_rows
+    ),
+    applicability = app,
+    predictor = list(
+      schema = predictor$schema,
+      feature_contract = predictor$feature_contract,
+      sha256 = attr(predictor, "sha256"),
+      created_utc = predictor$created_utc,
+      source_path = attr(predictor, "source_path"),
+      resolved_target = predictor$contract$resolved_target
+    ),
+    call = call_obj
+  )
+  class(out) <- "amd_prediction"
+  out
+}
+
 #' Propose a modal resolution from an AMD analysis
 #'
-#' Optional assistance for interpreting a complete AMD curve. It computes
-#' the frozen `c = 2,...,14` AMD analysis (unless a compatible curve is
-#' supplied), derives curve, data, and candidate-partition descriptors, and
-#' applies five externally loaded random forests. Conditional reference values
-#' estimate correctness of the one-versus-several-modes decision and exact K
-#' under the reference simulation regime. Reliability for a new distribution
-#' remains unestablished; these values are not the probability that groups exist. The target is the numerically
-#' resolved number of density modes used as the simulation reference, not
-#' necessarily the number of generating components. AMD itself does not
-#' estimate a density.
+#' Optional model-assisted interpretation of an AMD trajectory using an external
+#' bundle loaded by [load_amd_predictor()]. Supports both:
+#' \itemize{
+#'   \item **`AMD Reader v4.3.0`** (`amd_predictor_bundle_v430`): pure-R linear-memory
+#'     \eqn{\Theta(N D c)} per-pass streaming coreset and uniform-window extractor
+#'     with closed-form spectral-adaptive fuzzifier \eqn{m^\star(D_{\mathrm{bulk}}, n_{\mathrm{win}})},
+#'     winsorized centered Haar--Stiefel Gaussian null reference, size-variable
+#'     FCMA minority channel, 2D minimax saddle bridges, a five-family ensemble
+#'     (`McFadden`, `HGB`, `ExtraTrees`, `RandomForest`, `MLP`), OOD novelty
+#'     tempering, two separate logistic correctness calibrators (`one/several`
+#'     and `exact-K`), and split-conformal five-band (\eqn{K \in \{1\}},
+#'     \eqn{\{2,3\}}, \eqn{\{4..6\}}, \eqn{\{7..9\}}, \eqn{\{10..16\}})
+#'     **Mondrian Ordinal Hulls** \eqn{I_M^{0.90}(X)}
+#'     (`primary_conformal_interval_90`) and \eqn{I_M^{0.95}(X)}
+#'     (`primary_conformal_interval_95`) over \eqn{K \in \{1,\dots,16\}}, where
+#'     nonconformity quantiles are calibrated per **true oracle modal-count
+#'     band** on the `cal_B` feature bank and applied to each candidate `k` via
+#'     its own band threshold followed by contiguous integer hulling.
+#'     Per-column reference-row shifted centering (`(X[, j] - X[1, j]) - mean(X[, j] - X[1, j])`)
+#'     with overflow-protected difference extraction, per-column variation-anchored
+#'     power-of-two exponent factorization (ignoring zero-variation constant
+#'     columns and raising an explicit error on identically constant matrices),
+#'     and norm-guarded (`||v_piv|| >= 0.5 * max_j ||v_j||`) reorthogonalized
+#'     Gram--Schmidt projection make reversible binary unit changes
+#'     (`identical(Y * 2^(-k), X)`) and entrywise exactly representable
+#'     translations (`identical((X + 1 %*% t(b)) - 1 %*% t(b), X)`) exact whenever
+#'     intermediate reference differences and column means do not underflow into
+#'     IEEE-754 subnormals (with any subnormal intermediate mean rounding across
+#'     the `2^(-900)` fast/factored threshold bounded below `1e-52` in canonical
+#'     coordinates). Across the 19-population blind similarity
+#'     benchmark (`X -> alpha * X %*% Q + 1 %*% t(b)`, `alpha > 0`, `Q in O(D)`),
+#'     observed maximum absolute discrepancies were `2.04e-15` for canonical
+#'     coordinates, `4.44e-16` for `m_star`, and `8.53e-14` for `d_bulk`
+#'     (attained on `adv_s3_extreme_N_39000000_04`). For general floating-point
+#'     inputs, canonical-coordinate differences scale with IEEE-754 representation
+#'     error (`O((1 + ||b|| / (alpha * rms)) * eps)` for non-constant finite
+#'     normal matrices) conditional on floating-point rounding preserving both
+#'     the numerical rank and the selected pivot row sequence (i.e., residual row
+#'     norms bounded away from the `0.5` pivot threshold beyond rounding
+#'     perturbations), while iterative Bezdek / FCMA trajectories and ensemble
+#'     posteriors remain subject to finite-precision stopping-threshold and
+#'     tie-breaking sensitivity at symmetric or over-partitioned saddles.
+#'   \item **`drop-37` v3 reader** (`amd_predictor_bundle_v3_drop37`): fixed
+#'     \eqn{m = 2}, \eqn{c = 2,\dots,14} curve + 194 raw / 231 processed descriptors
+#'     evaluated by five `ranger` forests (`0.4.0` contract).
+#' }
 #'
-#' This function does not replace inspection of the AMD curve, does not claim
-#' that its proposal is ground truth, and does not assign observations. When
-#' `K > 1` is proposed, use [assign_configurations()] with the returned curve
-#' and a scientifically justified `c`.
+#' In both generations, the target is the population density-mode count of the
+#' synthetic oracle reference, distinct from generating mixture components and
+#' from empirical configurations of the fitted FCM partition. For `v4.3.0`,
+#' finite-sample per-true-band split-conformal coverage (`>= 1 - alpha`) holds
+#' under within-band exchangeability of the true-label nonconformity scores
+#' with the `cal_B` reference calibration scores; end-to-end raw-matrix
+#' evaluation in R uses R's native `Mersenne-Twister` stream and norm-guarded
+#' canonical frame rather than Python's `PCG64` calibration stream, so its
+#' raw-matrix coverage is backed by empirical prospective validation on blind
+#' synthetic cohorts rather than an analytical cross-PRNG guarantee.
+#' Reliability and coverage for arbitrary real-world distributions remain
+#' unestablished, and neither the numerical AMD peak nor a certainty threshold
+#' acts as an automatic `K` decision rule. When assigning observations to
+#' empirical configurations, pass a `compute_amd_curve()` object and an
+#' explicitly justified `c` to [assign_configurations()].
 #'
 #' @param data Numeric matrix or data frame, with observations in rows.
 #' @param predictor An object returned by [load_amd_predictor()].
-#' @param curve Optional compatible `amd_curve`. Supplying it avoids repeating
-#'   the principal AMD fits; it is checked against `data` and the frozen model
-#'   contract.
-#' @param seed Positive integer controlling AMD starts, stability refits, and
-#'   any large-data sampling used by descriptors. The caller's random-number
-#'   state is preserved.
-#' @param max_working_bytes Positive finite working-memory guard for the exact
-#'   descriptors (default 512 MiB). The estimate is not a guarantee of total
-#'   process memory and excludes the externally loaded forests. The frozen
-#'   global-distance summaries use a seeded sample of 2000 rows when N > 2000;
-#'   partition distances remain exact. This distinction is recorded in the
-#'   resource diagnostics. No additional approximation bypasses the guard.
-#' @param allow_extrapolation Logical. Away from the validated numerical grid,
-#'   retain conditional simulation-reference values in
-#'   `reference_reliability`, labelled as unvalidated interpolation or
-#'   extrapolation. This never establishes reliability for the analysed
-#'   distribution and does not override feature or output-support guards.
-#' @param verbose Logical; report progress while computing a new curve.
+#' @param curve Optional compatible `amd_curve` (`drop-37` workflow only; must
+#'   remain `NULL` for `v4.3.0`, which extracts its own adaptive-`m*` streaming
+#'   trajectory directly from `data`).
+#' @param seed Positive integer controlling initializations and any deterministic
+#'   window/coreset sampling. The caller's random-number state is preserved.
+#' @param allow_extrapolation Logical (`drop-37` workflow only); expose off-grid
+#'   simulation-reference values in `reference_reliability` without claiming
+#'   distributional validity.
+#' @param verbose Logical; report progress while computing a trajectory.
+#' @param max_working_bytes Positive finite working-memory guard for the
+#'   `drop-37` exact descriptors (default `512 MiB`; unused by the streaming
+#'   `v4.3.0` extractor).
 #'
-#' @return An object of class `"amd_prediction"` containing the AMD curve,
-#'   proposed numerically resolved density-mode count `K`, separate structure
-#'   and exact-modal-count conditional reference estimates. `reliability`
-#'   remains `NA` because applicability to the analysed distribution has
-#'   not been established. `reference_reliability` contains the own-calibrator
-#'   values subject to applicability guards. `agreement` contains forest vote
-#'   fractions, not probabilities of correctness. `has_structure` is retained
-#'   as a compatibility alias for `proposed_multiple_modes`. The object includes
-#'   candidate scores, five-seed proposals, diagnostics, and applicability.
-#' @details
-#' The drop-37 forests omit 37 dimensional descriptors and use the corrected
-#' missing-left-pair convention. Their own correctness calibrators were fitted
-#' only on selection populations. A subsequent fixed-reader prospective bank
-#' gave 68.51 percent exact-count accuracy versus 70.91 percent mean reference
-#' confidence. A controlled distribution challenge gave 60.53 versus 66.71
-#' percent. Thus the calibrated values cannot certify accuracy for a new
-#' distribution merely because N and D match the simulation grid.
-#'
-#' Continuous exact-K and one/several values remain available separately in
-#' `reference_reliability`; no certainty threshold chooses or rejects K.
-#' By default these reference values are suppressed outside N = 150 or 600,
-#' D = 2, 6 or 15, assessed output support K=1:8, or assessed feature conditions.
-#' The mechanical candidate range remains 1:14. Departures from omitted
-#' training-constant predictors also suppress reference values.
-#' Neither forest unanimity nor a large reference value establishes
-#' distributional applicability. Count correctness does not validate FCM
-#' assignments or the scientific meaning of empirical configurations.
-#' See the installed `READER_EVIDENCE.txt` for evidence and limits.
-#'
-#' Supplying a compatible curve avoids its 260 principal fits. The additional
-#' five computational restarts per c required by the reader are still run;
-#' these are not a bootstrap or other sample-level stability analysis. Curve
-#' checks establish row/dimension and objective consistency with the supplied
-#' data, not a cryptographic identity of a separately created data file.
+#' @return An object of class `"amd_prediction"`. For `v4.3.0` bundles, includes
+#'   `proposed_k`, `primary_conformal_interval_90` (90% Mondrian Ordinal Hull),
+#'   `primary_conformal_interval_95`, `conformal_set_90` (APS-Mondrian),
+#'   `posterior`, `m_star`, `d_bulk`, `one_vs_several_call`,
+#'   `reference_reliability`, `reliability`, `agreement`, `applicability`,
+#'   `curve`, and `diagnostics`.
 #' @export
 predict_amd <- function(data, predictor, curve = NULL, seed = 1L,
                         allow_extrapolation = FALSE, verbose = TRUE,
@@ -756,6 +929,16 @@ predict_amd <- function(data, predictor, curve = NULL, seed = 1L,
   if (!inherits(predictor, "amd_predictor")) {
     stop("predictor must be returned by load_amd_predictor().",
          call. = FALSE)
+  }
+  if (is.list(predictor) && identical(predictor$schema, "amd_predictor_bundle_v430")) {
+    return(.predict_amd_v430(
+      data = data,
+      predictor = predictor,
+      curve = curve,
+      seed = seed,
+      verbose = verbose,
+      call_obj = match.call()
+    ))
   }
   .amd_validate_predictor_bundle(predictor)
   if (!requireNamespace("ranger", quietly = TRUE)) {
@@ -958,42 +1141,68 @@ print.amd_prediction <- function(x, ...) {
   if (!inherits(x, "amd_prediction")) {
     stop("x must be an amd_prediction object.", call. = FALSE)
   }
-  cat("Model-assisted AMD interpretation (conditional simulation evidence)\n")
-  cat("  Target: numerically resolved density-mode count (simulation reference)\n")
-  cat("  Proposed modal count (K):", x$proposed_k, "\n")
-  cat("  Proposed modal structure:", if (x$has_structure) "several modes" else "one mode", "\n")
-  cat("  Proposal status:", x$applicability$proposal_status, "\n")
-  if (!isTRUE(x$applicability$on_validated_grid)) {
-    cat("  The proposal itself is exploratory outside the assessed numerical grid.\n")
-  }
-  cat("  Numerical AMD peak:", x$numerical_peak, "\n")
-  if (!is.null(x$agreement)) {
-    cat("  Forest agreement, exact / one-several:",
-        sprintf("%.0f%% / %.0f%%", 100 * x$agreement$exact_k,
-                100 * x$agreement$one_several), "(not certainty)\n")
-  }
-  if (!is.null(x$reference_reliability)) {
-    cat("  Reliability for this distribution: not established\n")
-    if (is.finite(x$reference_reliability$one_several)) {
-      cat("  Conditional simulation reference, one/several:",
-          sprintf("%.1f%%", 100 * x$reference_reliability$one_several), "\n")
-      cat("  Conditional simulation reference, exact modal count:",
-          sprintf("%.1f%%", 100 * x$reference_reliability$exact_k), "\n")
-    } else {
-      cat("  Conditional simulation reference: suppressed by applicability guards\n")
+  if (identical(x$reader_generation, "v4.3.0")) {
+    cat("Model-assisted AMD interpretation (AMD Reader v4.3.0, conditional synthetic reference)\n")
+    cat("  Target: operational filtered density-mode count K_mode (synthetic oracle reference)\n")
+    cat(sprintf("  Adaptive fuzzifier m*: %.4f (D_bulk = %.2f, D_eff = %.2f, spikes = %d)\n",
+                x$m_star, x$d_bulk, x$spectrum$d_eff_total, x$spectrum$n_spikes))
+    cat("  Proposed modal count (K):", x$proposed_k, "\n")
+    h90 <- x$primary_conformal_interval_90
+    h95 <- x$primary_conformal_interval_95
+    cat(sprintf("  90%% Mondrian Ordinal Hull I_M^0.90: [%d, %d]  (95%%: [%d, %d])\n",
+                min(h90), max(h90), min(h95), max(h95)))
+    cat(sprintf("  90%% APS-Mondrian conformal set    : {%s}\n",
+                paste(x$conformal_set_90, collapse = ", ")))
+    cat(sprintf("  Calibrated one/several call       : %s (certainty %.1f%%)\n",
+                x$one_vs_several_call, 100 * x$reference_reliability$one_several))
+    cat(sprintf("  Calibrated exact-K certainty      : %.1f%% (synthetic reference)\n",
+                100 * x$reference_reliability$exact_k))
+    cat(sprintf("  Applicability tier                : %s (OOD novelty p = %.4f)\n",
+                x$applicability$applicability_tier, x$applicability$ood_novelty_pvalue))
+    if (isTRUE(x$applicability$small_sample_anisotropy_caution)) {
+      cat("  Caution: N < 150 with weak AMD excess (< 0.08); small-sample anisotropy caution active.\n")
     }
-    cat("  Reference status:", x$reference_reliability$status, "\n")
-  } else if (is.finite(x$reliability$structure)) {
-    cat("  Reliability of the one/several-modes decision:",
-        sprintf("%.1f%%", 100 * x$reliability$structure), "\n")
-    cat("  Reliability, exact modal count:",
-        sprintf("%.1f%%", 100 * x$reliability$exact_k), "\n")
+    cat("  Numerical m* AMD peak:", x$numerical_peak, "\n")
+    cat("  Reliability for this real distribution: not established (requires synthetic exchangeability)\n")
+    invisible(x)
   } else {
-    cat("  Reliability: not reported outside the assessed numerical/output/feature conditions\n")
+    cat("Model-assisted AMD interpretation (conditional simulation evidence)\n")
+    cat("  Target: numerically resolved density-mode count (simulation reference)\n")
+    cat("  Proposed modal count (K):", x$proposed_k, "\n")
+    cat("  Proposed modal structure:", if (x$has_structure) "several modes" else "one mode", "\n")
+    cat("  Proposal status:", x$applicability$proposal_status, "\n")
+    if (!isTRUE(x$applicability$on_validated_grid)) {
+      cat("  The proposal itself is exploratory outside the assessed numerical grid.\n")
+    }
+    cat("  Numerical AMD peak:", x$numerical_peak, "\n")
+    if (!is.null(x$agreement)) {
+      cat("  Forest agreement, exact / one-several:",
+          sprintf("%.0f%% / %.0f%%", 100 * x$agreement$exact_k,
+                  100 * x$agreement$one_several), "(not certainty)\n")
+    }
+    if (!is.null(x$reference_reliability)) {
+      cat("  Reliability for this distribution: not established\n")
+      if (is.finite(x$reference_reliability$one_several)) {
+        cat("  Conditional simulation reference, one/several:",
+            sprintf("%.1f%%", 100 * x$reference_reliability$one_several), "\n")
+        cat("  Conditional simulation reference, exact modal count:",
+            sprintf("%.1f%%", 100 * x$reference_reliability$exact_k), "\n")
+      } else {
+        cat("  Conditional simulation reference: suppressed by applicability guards\n")
+      }
+      cat("  Reference status:", x$reference_reliability$status, "\n")
+    } else if (is.finite(x$reliability$structure)) {
+      cat("  Reliability of the one/several-modes decision:",
+          sprintf("%.1f%%", 100 * x$reliability$structure), "\n")
+      cat("  Reliability, exact modal count:",
+          sprintf("%.1f%%", 100 * x$reliability$exact_k), "\n")
+    } else {
+      cat("  Reliability: not reported outside the assessed numerical/output/feature conditions\n")
+    }
+    cat("  Reliability status:", x$reliability$status, "\n")
+    cat("  Numerical grid membership does not certify new-data geometry.\n")
+    invisible(x)
   }
-  cat("  Reliability status:", x$reliability$status, "\n")
-  cat("  Numerical grid membership does not certify new-data geometry.\n")
-  invisible(x)
 }
 
 #' Summarise an optional AMD reader result
@@ -1005,7 +1214,7 @@ summary.amd_prediction <- function(object, ...) {
   if (!inherits(object, "amd_prediction")) {
     stop("object must be an amd_prediction object.", call. = FALSE)
   }
-  list(
+  base_sum <- list(
     target = object$predictor$resolved_target,
     proposal_status = object$applicability$proposal_status,
     proposed_k = object$proposed_k,
@@ -1022,6 +1231,16 @@ summary.amd_prediction <- function(object, ...) {
       , drop = FALSE
     ]
   )
+  if (identical(object$reader_generation, "v4.3.0")) {
+    base_sum$reader_generation <- "v4.3.0"
+    base_sum$m_star <- object$m_star
+    base_sum$d_bulk <- object$d_bulk
+    base_sum$primary_conformal_interval_90 <- object$primary_conformal_interval_90
+    base_sum$primary_conformal_interval_95 <- object$primary_conformal_interval_95
+    base_sum$conformal_set_90 <- object$conformal_set_90
+    base_sum$one_vs_several_call <- object$one_vs_several_call
+  }
+  base_sum
 }
 
 #' Plot an optional AMD reader result
@@ -1050,14 +1269,33 @@ plot.amd_prediction <- function(x, show_c1 = FALSE, ...) {
   plot_options <- utils::modifyList(list(type = "n",
     xlab = "Number of configurations (c)", ylab = "AMD"), list(...))
   do.call(graphics::plot, c(list(x = x_values, y = y_values), plot_options))
+  if (!is.null(x$primary_conformal_interval_90) && length(x$primary_conformal_interval_90) >= 1L) {
+    usr <- graphics::par("usr")
+    h_lo <- min(x$primary_conformal_interval_90) - 0.18
+    h_hi <- max(x$primary_conformal_interval_90) + 0.18
+    graphics::rect(
+      h_lo, usr[[3L]], h_hi, usr[[4L]],
+      col = grDevices::adjustcolor("#FDAE6B", alpha.f = 0.25),
+      border = NA
+    )
+  }
   graphics::lines(candidates, values, type = "b", pch = 16)
   if (show_c1) graphics::points(1, 0, pch = 1, col = "grey40")
   graphics::abline(v = x$numerical_peak, col = "#2C7FB8", lty = 3)
   graphics::abline(v = x$proposed_k, col = "#D7301F", lty = 2)
-  graphics::legend(
-    "topright",
-    legend = c("AMD numerical peak", "model-assisted proposal"),
-    col = c("#2C7FB8", "#D7301F"), lty = c(3, 2), bty = "n"
-  )
+  if (!is.null(x$primary_conformal_interval_90)) {
+    graphics::legend(
+      "topright",
+      legend = c("AMD numerical peak", "model-assisted proposal", "90% Mondrian Ordinal Hull"),
+      col = c("#2C7FB8", "#D7301F", "#FDAE6B"),
+      lty = c(3, 2, 1), lwd = c(1, 1, 6), bty = "n"
+    )
+  } else {
+    graphics::legend(
+      "topright",
+      legend = c("AMD numerical peak", "model-assisted proposal"),
+      col = c("#2C7FB8", "#D7301F"), lty = c(3, 2), bty = "n"
+    )
+  }
   invisible(x)
 }

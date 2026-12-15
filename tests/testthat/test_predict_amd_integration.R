@@ -160,3 +160,37 @@ test_that("public predictor completes an end-to-end analysis", {
   expect_equal(degenerate$candidate_scores, result$candidate_scores)
   expect_identical(degenerate$proposed_k, result$proposed_k)
 })
+
+test_that("public v4.3.0 predictor bundle completes an end-to-end pure-R analysis", {
+  v43_path <- Sys.getenv("AMD_PREDICTOR_V430_BUNDLE", unset = "")
+  skip_if(!nzchar(v43_path),
+          "external v4.3.0 predictor bundle is not available during base checks")
+  skip_if_not_installed("digest")
+
+  set.seed(20261215L)
+  X <- rbind(
+    matrix(rnorm(50L * 18L, mean = -3.0), ncol = 18L),
+    matrix(rnorm(50L * 18L, mean =  0.0), ncol = 18L),
+    matrix(rnorm(50L * 18L, mean =  3.0), ncol = 18L)
+  )
+  rdr <- load_amd_predictor(
+    v43_path,
+    sha256 = Sys.getenv("AMD_PREDICTOR_V430_SHA256", unset = "")
+  )
+  rng_before <- .Random.seed
+  res <- predict_amd(X, rdr, seed = 2026L, verbose = FALSE)
+  expect_identical(.Random.seed, rng_before)
+  expect_s3_class(res, "amd_prediction")
+  expect_identical(res$reader_generation, "v4.3.0")
+  expect_identical(res$proposed_k, 3L)
+  expect_true(3L %in% res$primary_conformal_interval_90)
+  h90 <- res$primary_conformal_interval_90
+  expect_identical(h90, seq.int(min(h90), max(h90)))
+  expect_true(all(is.na(unlist(res$reliability[c("one_several", "structure", "exact_k")]))))
+  expect_output(print(res), "Mondrian Ordinal Hull")
+
+  res_scaled <- predict_amd(4.0 * X, rdr, seed = 2026L, verbose = FALSE)
+  expect_identical(res_scaled$proposed_k, res$proposed_k)
+  expect_identical(res_scaled$primary_conformal_interval_90, res$primary_conformal_interval_90)
+  expect_equal(res_scaled$posterior, res$posterior, tolerance = 0.0)
+})

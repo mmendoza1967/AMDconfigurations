@@ -28,13 +28,17 @@ information to reconstruct the new minimum-objective primary curve.
 
 ## Installation
 
-Version 0.4.0 includes the drop-37 reader. Download the checked source archive
-`AMDconfigurations_0.4.0.tar.gz` from the
-[GitHub releases](https://github.com/mmendoza1967/AMDconfigurations/releases)
-and install it explicitly:
+Version 0.5.0 adds closed-form spectral-adaptive fuzzifier selection
+(`compute_adaptive_fuzzifier()`, `m = "adaptive"`), linear-memory streaming AMD
+curves (`compute_canonical_m2_curve_streaming()`), pure-R evaluation of
+external `AMD Reader v4.3.0` trajectory bundles with split-conformal
+true-`K` band-conditional **Mondrian Ordinal Hulls** alongside full backward
+compatibility with `0.4.0` `drop-37` bundles, and strictly non-circular
+`D -> V -> E` informative-variable identification and verification
+(`identify_vi_amd()`). Install from the checked source archive:
 
 ```r
-install.packages("AMDconfigurations_0.4.0.tar.gz", repos = NULL, type = "source")
+install.packages("AMDconfigurations_0.5.0.tar.gz", repos = NULL, type = "source")
 ```
 
 ## Core example
@@ -108,7 +112,49 @@ The default top-two gap of 0.1 is an explicit descriptive convention, not a
 universal threshold for structure. A strict local-maximum flag is likewise
 only a numerical summary, not a rule for interpreting an entire curve.
 
-## Optional drop-37 model-assisted reader
+## Spectral-adaptive fuzzifier, streaming curves, and VI-UNIFIED-2.1.0 (v0.5.0)
+
+In moderate-to-high dimensions (`D > 4`), classical fixed-`m = 2` fuzzy c-means
+undergoes barycentric prototype collapse unless separation grows with `D`.
+Version 0.5.0 provides Design Rule 1 (`compute_adaptive_fuzzifier()`, or
+`compute_amd_curve(..., m = "adaptive")`), linear-memory `Theta(N D c)` per-pass
+streaming curves (`compute_canonical_m2_curve_streaming()`), and strictly
+non-circular three-split (`D -> V -> E`) informative-variable verification
+(`identify_vi_amd()`):
+
+```r
+# 1. Closed-form spectral-adaptive fuzzifier m*(D_bulk, n_win):
+spec <- compute_adaptive_fuzzifier(X)
+spec$m_star
+curve_adapt <- compute_amd_curve(X, its = 5, nin = 2, nsp = 6, m = "adaptive", verbose = FALSE)
+
+# 2. Linear-memory canonical m = 2 streaming curve for large N:
+m2_stream <- compute_canonical_m2_curve_streaming(X, c_values = 2:6, seed = 2026L)
+
+# 3. Non-circular D -> V -> E informative-variable verification (count or continuous):
+# vi <- identify_vi_amd(high_dim_matrix, split_seed = 2026L)
+# if (vi$signal_supported) curve_vi <- compute_amd_curve(vi$X_selected_amd, 5, 2, 8, m = "adaptive")
+
+# 4. Pure-R AMD Reader v4.3.0 external bundle (zero Python / ranger dependency):
+# reader_v43 <- load_amd_predictor("path/to/amd_predictor_bundle_v430.rds", sha256 = v43_sha256)
+# pred_v43 <- predict_amd(X, reader_v43, seed = 2026L, verbose = FALSE)
+# pred_v43$proposed_k
+# pred_v43$primary_conformal_interval_90  # contiguous 90% Mondrian Ordinal Hull
+```
+
+Confirmation in `identify_vi_amd()` certifies departure of the selected subset
+from the tested six-model unimodal factor and curved-manifold envelope; it does
+not claim a specific modal count or certify absence of signal in unselected
+variables. Finite-sample per-true-band split-conformal coverage (`>= 1 - alpha`)
+of `primary_conformal_interval_90` holds under within-band exchangeability of
+the true-label nonconformity scores with the synthetic calibration bank (`cal_B`,
+archived at `doi:10.5281/zenodo.25162719`); end-to-end raw-matrix evaluation in
+R uses R's native `Mersenne-Twister` stream and norm-guarded canonical frame and
+is supported by empirical prospective blind validation rather than an analytical
+cross-PRNG guarantee, and coverage is not certified for arbitrary real-world
+distributions.
+
+## Optional drop-37 model-assisted reader (retained from v0.4.0)
 
 The base workflow does not require a model, `ranger` or `digest`. The optional
 API accepts the external `amd_predictor_bundle_v3_drop37.rds` and its SHA-256.
@@ -202,14 +248,19 @@ plateaus or sustained declines. Whether AMD height or peak morphology measures
 compactness, separation or configuration definition remains a research
 question.
 
-## Reference
+## References
 
 Mendoza, M. & Araujo, M. B. (2022). Biogeography of bird and mammal trophic
 structures. *Ecography*, 2022(5), e06289. doi:10.1111/ecog.06289.
 
+Mendoza, M. (2026). Spectral-Adaptive Average Membership Degree Curves and
+Split-Conformal Trajectory Readers for High-Dimensional Modal Count Estimation
+(Reproducibility Archive). Zenodo. doi:10.5281/zenodo.25162719.
+
 ## License
 
-Package code: MIT License. The new drop-37 model bundle: CC BY 4.0, attributed
-to Manuel Mendoza. Historical bundles retain their existing licences.
+Package code: MIT License. External model bundles (`v4.3.0` and `v3 drop-37`):
+CC BY 4.0, attributed to Manuel Mendoza. Historical bundles retain their
+existing licences.
 The transcriptomic example dataset retains its separately attributed CC BY
 4.0 licence; see [inst/COPYRIGHTS](inst/COPYRIGHTS) and the dataset help.

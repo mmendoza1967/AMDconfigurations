@@ -49,7 +49,10 @@ public 0.1.0 function. It has no effect when \code{plot_curve = FALSE}.}
 
 \item{iter_max}{Positive integer maximum number of fuzzy c-means iterations.}
 
-\item{m}{Fuzziness parameter; must be greater than one.}
+\item{m}{Fuzziness parameter; either one finite number greater than one
+(default \code{2}) or \code{"adaptive"}, which evaluates Design Rule 1 of
+\verb{AMD Reader v4.3.0} via \code{\link[=compute_adaptive_fuzzifier]{compute_adaptive_fuzzifier()}} and records the
+resulting \code{m_star} and spectral bulk summary in \code{settings}.}
 
 \item{preselect_top_sd}{Optional positive integer. If supplied, retain only
 the variables with the largest standard deviations before optional

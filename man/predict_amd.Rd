@@ -19,80 +19,93 @@ predict_amd(
 
 \item{predictor}{An object returned by \code{\link[=load_amd_predictor]{load_amd_predictor()}}.}
 
-\item{curve}{Optional compatible \code{amd_curve}. Supplying it avoids repeating
-the principal AMD fits; it is checked against \code{data} and the frozen model
-contract.}
+\item{curve}{Optional compatible \code{amd_curve} (\code{drop-37} workflow only; must
+remain \code{NULL} for \code{v4.3.0}, which extracts its own adaptive-\verb{m*} streaming
+trajectory directly from \code{data}).}
 
-\item{seed}{Positive integer controlling AMD starts, stability refits, and
-any large-data sampling used by descriptors. The caller's random-number
-state is preserved.}
+\item{seed}{Positive integer controlling initializations and any deterministic
+window/coreset sampling. The caller's random-number state is preserved.}
 
-\item{allow_extrapolation}{Logical. Away from the validated numerical grid,
-retain conditional simulation-reference values in
-\code{reference_reliability}, labelled as unvalidated interpolation or
-extrapolation. This never establishes reliability for the analysed
-distribution and does not override feature or output-support guards.}
+\item{allow_extrapolation}{Logical (\code{drop-37} workflow only); expose off-grid
+simulation-reference values in \code{reference_reliability} without claiming
+distributional validity.}
 
-\item{verbose}{Logical; report progress while computing a new curve.}
+\item{verbose}{Logical; report progress while computing a trajectory.}
 
-\item{max_working_bytes}{Positive finite working-memory guard for the exact
-descriptors (default 512 MiB). The estimate is not a guarantee of total
-process memory and excludes the externally loaded forests. The frozen
-global-distance summaries use a seeded sample of 2000 rows when N > 2000;
-partition distances remain exact. This distinction is recorded in the
-resource diagnostics. No additional approximation bypasses the guard.}
+\item{max_working_bytes}{Positive finite working-memory guard for the
+\code{drop-37} exact descriptors (default \verb{512 MiB}; unused by the streaming
+\code{v4.3.0} extractor).}
 }
 \value{
-An object of class \code{"amd_prediction"} containing the AMD curve,
-proposed numerically resolved density-mode count \code{K}, separate structure
-and exact-modal-count conditional reference estimates. \code{reliability}
-remains \code{NA} because applicability to the analysed distribution has
-not been established. \code{reference_reliability} contains the own-calibrator
-values subject to applicability guards. \code{agreement} contains forest vote
-fractions, not probabilities of correctness. \code{has_structure} is retained
-as a compatibility alias for \code{proposed_multiple_modes}. The object includes
-candidate scores, five-seed proposals, diagnostics, and applicability.
+An object of class \code{"amd_prediction"}. For \code{v4.3.0} bundles, includes
+\code{proposed_k}, \code{primary_conformal_interval_90} (90\% Mondrian Ordinal Hull),
+\code{primary_conformal_interval_95}, \code{conformal_set_90} (APS-Mondrian),
+\code{posterior}, \code{m_star}, \code{d_bulk}, \code{one_vs_several_call},
+\code{reference_reliability}, \code{reliability}, \code{agreement}, \code{applicability},
+\code{curve}, and \code{diagnostics}.
 }
 \description{
-Optional assistance for interpreting a complete AMD curve. It computes
-the frozen \verb{c = 2,...,14} AMD analysis (unless a compatible curve is
-supplied), derives curve, data, and candidate-partition descriptors, and
-applies five externally loaded random forests. Conditional reference values
-estimate correctness of the one-versus-several-modes decision and exact K
-under the reference simulation regime. Reliability for a new distribution
-remains unestablished; these values are not the probability that groups exist. The target is the numerically
-resolved number of density modes used as the simulation reference, not
-necessarily the number of generating components. AMD itself does not
-estimate a density.
+Optional model-assisted interpretation of an AMD trajectory using an external
+bundle loaded by \code{\link[=load_amd_predictor]{load_amd_predictor()}}. Supports both:
+\itemize{
+\item \strong{\verb{AMD Reader v4.3.0}} (\code{amd_predictor_bundle_v430}): pure-R linear-memory
+\eqn{\Theta(N D c)} per-pass streaming coreset and uniform-window extractor
+with closed-form spectral-adaptive fuzzifier \eqn{m^\star(D_{\mathrm{bulk}}, n_{\mathrm{win}})},
+winsorized centered Haar--Stiefel Gaussian null reference, size-variable
+FCMA minority channel, 2D minimax saddle bridges, a five-family ensemble
+(\code{McFadden}, \code{HGB}, \code{ExtraTrees}, \code{RandomForest}, \code{MLP}), OOD novelty
+tempering, two separate logistic correctness calibrators (\code{one/several}
+and \code{exact-K}), and split-conformal five-band (\eqn{K \in \{1\}},
+\eqn{\{2,3\}}, \eqn{\{4..6\}}, \eqn{\{7..9\}}, \eqn{\{10..16\}})
+\strong{Mondrian Ordinal Hulls} \eqn{I_M^{0.90}(X)}
+(\code{primary_conformal_interval_90}) and \eqn{I_M^{0.95}(X)}
+(\code{primary_conformal_interval_95}) over \eqn{K \in \{1,\dots,16\}}, where
+nonconformity quantiles are calibrated per \strong{true oracle modal-count
+band} on the \code{cal_B} feature bank and applied to each candidate \code{k} via
+its own band threshold followed by contiguous integer hulling.
+Per-column reference-row shifted centering (\code{(X[, j] - X[1, j]) - mean(X[, j] - X[1, j])})
+with overflow-protected difference extraction, per-column variation-anchored
+power-of-two exponent factorization (ignoring zero-variation constant
+columns and raising an explicit error on identically constant matrices),
+and norm-guarded (\verb{||v_piv|| >= 0.5 * max_j ||v_j||}) reorthogonalized
+Gram--Schmidt projection make reversible binary unit changes
+(\code{identical(Y * 2^(-k), X)}) and entrywise exactly representable
+translations (\code{identical((X + 1 \%*\% t(b)) - 1 \%*\% t(b), X)}) exact whenever
+intermediate reference differences and column means do not underflow into
+IEEE-754 subnormals (with any subnormal intermediate mean rounding across
+the \code{2^(-900)} fast/factored threshold bounded below \code{1e-52} in canonical
+coordinates). Across the 19-population blind similarity
+benchmark (\code{X -> alpha * X \%*\% Q + 1 \%*\% t(b)}, \code{alpha > 0}, \verb{Q in O(D)}),
+observed maximum absolute discrepancies were \code{2.04e-15} for canonical
+coordinates, \code{4.44e-16} for \code{m_star}, and \code{8.53e-14} for \code{d_bulk}
+(attained on \code{adv_s3_extreme_N_39000000_04}). For general floating-point
+inputs, canonical-coordinate differences scale with IEEE-754 representation
+error (\verb{O((1 + ||b|| / (alpha * rms)) * eps)} for non-constant finite
+normal matrices) conditional on floating-point rounding preserving both
+the numerical rank and the selected pivot row sequence (i.e., residual row
+norms bounded away from the \code{0.5} pivot threshold beyond rounding
+perturbations), while iterative Bezdek / FCMA trajectories and ensemble
+posteriors remain subject to finite-precision stopping-threshold and
+tie-breaking sensitivity at symmetric or over-partitioned saddles.
+\item \strong{\code{drop-37} v3 reader} (\code{amd_predictor_bundle_v3_drop37}): fixed
+\eqn{m = 2}, \eqn{c = 2,\dots,14} curve + 194 raw / 231 processed descriptors
+evaluated by five \code{ranger} forests (\verb{0.4.0} contract).
+}
 }
 \details{
-This function does not replace inspection of the AMD curve, does not claim
-that its proposal is ground truth, and does not assign observations. When
-\code{K > 1} is proposed, use \code{\link[=assign_configurations]{assign_configurations()}} with the returned curve
-and a scientifically justified \code{c}.
-
-The drop-37 forests omit 37 dimensional descriptors and use the corrected
-missing-left-pair convention. Their own correctness calibrators were fitted
-only on selection populations. A subsequent fixed-reader prospective bank
-gave 68.51 percent exact-count accuracy versus 70.91 percent mean reference
-confidence. A controlled distribution challenge gave 60.53 versus 66.71
-percent. Thus the calibrated values cannot certify accuracy for a new
-distribution merely because N and D match the simulation grid.
-
-Continuous exact-K and one/several values remain available separately in
-\code{reference_reliability}; no certainty threshold chooses or rejects K.
-By default these reference values are suppressed outside N = 150 or 600,
-D = 2, 6 or 15, assessed output support K=1:8, or assessed feature conditions.
-The mechanical candidate range remains 1:14. Departures from omitted
-training-constant predictors also suppress reference values.
-Neither forest unanimity nor a large reference value establishes
-distributional applicability. Count correctness does not validate FCM
-assignments or the scientific meaning of empirical configurations.
-See the installed \code{READER_EVIDENCE.txt} for evidence and limits.
-
-Supplying a compatible curve avoids its 260 principal fits. The additional
-five computational restarts per c required by the reader are still run;
-these are not a bootstrap or other sample-level stability analysis. Curve
-checks establish row/dimension and objective consistency with the supplied
-data, not a cryptographic identity of a separately created data file.
+In both generations, the target is the population density-mode count of the
+synthetic oracle reference, distinct from generating mixture components and
+from empirical configurations of the fitted FCM partition. For \code{v4.3.0},
+finite-sample per-true-band split-conformal coverage (\verb{>= 1 - alpha}) holds
+under within-band exchangeability of the true-label nonconformity scores
+with the \code{cal_B} reference calibration scores; end-to-end raw-matrix
+evaluation in R uses R's native \code{Mersenne-Twister} stream and norm-guarded
+canonical frame rather than Python's \code{PCG64} calibration stream, so its
+raw-matrix coverage is backed by empirical prospective validation on blind
+synthetic cohorts rather than an analytical cross-PRNG guarantee.
+Reliability and coverage for arbitrary real-world distributions remain
+unestablished, and neither the numerical AMD peak nor a certainty threshold
+acts as an automatic \code{K} decision rule. When assigning observations to
+empirical configurations, pass a \code{compute_amd_curve()} object and an
+explicitly justified \code{c} to \code{\link[=assign_configurations]{assign_configurations()}}.
 }
