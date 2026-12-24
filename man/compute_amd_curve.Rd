@@ -15,7 +15,7 @@ compute_amd_curve(
   open_device = TRUE,
   scale_data = FALSE,
   iter_max = 100,
-  m = 2,
+  m = "adaptive",
   preselect_top_sd = NULL
 )
 }
@@ -49,10 +49,12 @@ public 0.1.0 function. It has no effect when \code{plot_curve = FALSE}.}
 
 \item{iter_max}{Positive integer maximum number of fuzzy c-means iterations.}
 
-\item{m}{Fuzziness parameter; either one finite number greater than one
-(default \code{2}) or \code{"adaptive"}, which evaluates Design Rule 1 of
-\verb{AMD Reader v4.3.0} via \code{\link[=compute_adaptive_fuzzifier]{compute_adaptive_fuzzifier()}} and records the
-resulting \code{m_star} and spectral bulk summary in \code{settings}.}
+\item{m}{Fuzziness parameter; either \code{"adaptive"} (default since 0.6.0),
+which evaluates Design Rule 1 of \verb{AMD Reader v4.3.0} via
+\code{\link[=compute_adaptive_fuzzifier]{compute_adaptive_fuzzifier()}} and records the resulting \code{m_star} and
+spectral bulk summary in \code{settings} (it requires at least 5 complete rows),
+or one finite number greater than one (for example \code{m = 2} to reproduce
+analyses made with the fixed fuzzifier of versions up to 0.5.0).}
 
 \item{preselect_top_sd}{Optional positive integer. If supplied, retain only
 the variables with the largest standard deviations before optional
@@ -108,6 +110,32 @@ returned by \code{\link[=amd_reproducibility_manifest]{amd_reproducibility_manif
 immediately after each curve and save one copy of every distinct identifier.
 Curves sharing an identifier can share the saved copy.
 }
+\section{What the fuzzifier m controls (plain-language explanation)}{
+
+Fuzzy c-means does not force every observation into exactly one group. It
+gives each observation a membership share in every group, and the fuzzifier
+\code{m} decides how \emph{sharp} those shares are. A value of \code{m} close to 1 gives
+contrasted shares (an observation belongs almost entirely to its nearest
+prototype); a larger \code{m} blurs them towards equal shares.
+
+The classical value \code{m = 2} works well when the data have few independent
+directions of variation. When many independent variables are measured and
+the group separation does not grow with the square root of their number,
+distances between all pairs of observations become almost equal, and with
+\code{m = 2} every prototype can be drawn towards the overall centre of the cloud
+so that the memberships lose contrast. Redundant or strongly correlated
+variables do not cause this, because they add little \emph{effective} dimension.
+The default \code{m = "adaptive"} measures the effective dimension of the
+noise-like bulk of the data and lowers \code{m} below 2 only when that is needed
+(it returns exactly 2 when that dimension is at most 4, and it can also stay
+at 2 above it). In small samples it also puts a brake on how far \code{m} can
+fall, so that chance clumps of points are not mistaken for groups. It is a
+design rule, not a universal guarantee against collapse. The value used is
+stored in \code{settings$m} (and \code{settings$m_mode}).
+Supply a number, for example \code{m = 2}, to reproduce analyses made with a fixed
+fuzzifier.
+}
+
 \examples{
 set.seed(42)
 X <- rbind(

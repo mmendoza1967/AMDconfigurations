@@ -12,7 +12,10 @@ identify_vi_amd(
   split_sizes = NULL,
   split_seed = NULL,
   max_directions = 6L,
-  seed = 0L
+  seed = 0L,
+  block_id = NULL,
+  discovery_scale = c("stabilized", "linear"),
+  verify_linear_amd = FALSE
 )
 }
 \arguments{
@@ -42,19 +45,51 @@ group, batch, or time (caller's RNG state is preserved).}
 
 \item{seed}{Optional integer offset added to deterministic sub-model seeds
 (\code{0L} by default).}
+
+\item{block_id}{Optional vector of length \code{nrow(data)} identifying blocks of
+non-independent rows (genetic family, individual with repeated measures,
+batch, plate). When supplied, \code{D}, \code{V} and \code{E} are built from whole blocks
+(no block contributes to two splits; at least 15 blocks are required, with
+at least 6/4/4 blocks and 36/18/18 rows in \code{D}/\code{V}/\code{E}), \code{split_sizes}
+acts as target proportions, and the paired contrasts in \code{V} and \code{E} average
+the score differences within each block and use blocks - 1 degrees of
+freedom. Per-row and per-block scores of \code{E} are stored in
+\verb{$audit$E_confirmations[[k]]$E_result$block_aggregation_E}. Supply
+\code{split_seed} if rows are ordered by block. \code{NULL} (default) keeps the
+row-level behaviour of earlier versions.}
+
+\item{discovery_scale}{\code{"stabilized"} (default, as in \verb{VI-UNIFIED-2.1.0})
+searches candidate blocks in \code{D} on stabilised views (logarithm and column
+standardisation in the count regime; robust/rank views in the continuous
+regime). \code{"linear"} searches in the linear scale that Euclidean AMD will
+use, without logarithms or per-column standardisation, with an additional
+view in which leading unimodal axes (megafactors) are deflated. The
+generative verification on \code{V} and \code{E} is unchanged.}
+
+\item{verify_linear_amd}{Logical, default \code{FALSE}. If \code{TRUE}, the selected
+block must in addition show AMD above its bulk Gaussian reference, in
+linear scale with the spectral-adaptive \verb{m*}, on the held-out rows of \code{E}
+alone (a permissive diagnostic gate: maximum bulk-null AMD excess above
+zero). The result is stored in \code{E_linear_amd}.}
 }
 \value{
 An S3 object of class \code{"amd_vi_verification"} containing \code{status},
 \code{signal_supported}, \code{regime}, \code{variable_exposure}, \code{selected_indices}
 (1-based), \code{selected_names}, \code{secondary_scale_separated_indices},
-\code{X_selected}, \code{X_selected_amd} (exposure-stabilized with \code{D}-anchored
-offsets when \code{regime == "count"}), \code{split_indices}, \code{numerically_resolved},
+\code{X_selected}, \code{X_selected_amd} (exposure-stabilized, when
+\code{regime == "count"}, with the confirmed offsets: anchored on \code{D} + \code{V} when
+the sealed refit supplies the confirmation, or on \code{D} if the \code{D}-only
+fallback is used), \code{X_selected_linear} (counts divided by
+the user's exposure, or by the confirmed complement exposure when none was
+supplied; the raw selected columns in the continuous regime; \code{NULL} without
+confirmation), \code{split_indices},
+\code{numerically_resolved},
 \code{estimand_boundaries}, and \code{audit}.
 }
 \description{
 Performs strictly non-circular three-way sample-split discovery, validation,
 and held-out confirmation (\code{D -> V -> E}) of variable subsets departing from
-an explicit six-model unimodal factor and curved-manifold null envelope, in
+an explicit unimodal factor and curved-manifold null envelope (see Details), in
 either the discrete/compositional count regime (Negative-Binomial log-linear
 factor mixtures and 1D/2D curved manifolds with complement cell-exposure
 offsets \eqn{o_i}) or the continuous regime (Woodbury Multivariate
@@ -68,6 +103,53 @@ unimodal envelope; it does not by itself claim a specific population mode
 count \eqn{K_{\mathrm{mode}}} (pass \verb{$X_selected_amd} to \code{predict_amd()} or
 \code{compute_amd_curve()} for trajectory and modal-count analysis), nor does it
 certify absence of signal in unselected variables.
+
+\strong{Exposure offsets (count regime).} During candidate discovery in \code{D} and
+validation in \code{V}, complement-exposure offsets are anchored strictly on \code{D}.
+Before the single confirmation on \code{E}, the sealed model is refitted on the
+union \code{D} + \code{V} with offsets recomputed on \code{D} + \code{V} (falling back to the
+\code{D}-anchored offsets if that refit is not usable). A user-supplied \code{exposure}
+anchor mean is computed exclusively on \code{D} (or on \code{D} + \code{V} for the refit)
+and never includes rows of \code{E}, whatever the units; representability checks
+(\verb{|offset| <= 300} natural-log units and finite \code{counts / exposure} rates)
+verify all rows to be processed, so an extreme \code{E} exposure exceeding 300
+natural-log units from the \code{D} + \code{V} anchor triggers fallback to the
+\code{D}-anchored offsets.
+Internal pruning on \code{D} partitions whole blocks (balanced by block size) when
+\code{block_id} is given and keeps the unpruned block rather than splitting a block
+if two whole-block folds of at least four rows cannot be formed.
+\verb{$X_selected_amd} uses the offsets of the evaluation that confirmed the
+block. \verb{$X_selected_linear} equals the selected counts divided by the user's
+\code{exposure} when one is supplied, and the counts divided by the confirmed
+(geometric-mean normalised) complement exposure otherwise; it is ready for
+\code{compute_amd_curve(..., m = "adaptive", scale_data = FALSE)}.
+
+\strong{Null envelope.} Depending on the regime and on the number of variables
+(at least four for the larger families), the search compares the mixture
+with up to seven (count) or eight (continuous) unimodal specifications:
+factor models of dimension 0 to 3, one-dimensional curved manifolds with and
+without an arc prior, a two-dimensional curved manifold (counts) and, for
+continuous data, skew-t factor warps. Confirmation certifies departure from
+\emph{those} specifications at the stated numerical adequacy and under the
+assumptions of the paired contrasts; it is not a certificate against every
+possible unimodal model.
+
+\strong{Independent units.} Rows of the same individual, family or batch are not
+independent. With \code{block_id}, blocks are the independent units: the minimum is
+15 blocks (6/4/4 in \code{D}/\code{V}/\code{E}), so a study with, say, six repeatedly sampled
+trees has six independent units and cannot be analysed with this function.
+The contrast with few blocks (four or five in \code{V} or \code{E}) has very low power
+and relies on a t approximation for block means. Internal steps that fit and
+score on \code{D} use whole blocks for their two folds when \code{block_id} is given.
+
+\strong{Linear mode and linear check.} \code{discovery_scale = "linear"} keeps the
+linear geometry in the search of candidate blocks and in the internal pruning
+on \code{D} (no logarithm, no per-column standardisation; one global scale), and the
+full unpruned block is always among the proposals evaluated on \code{V}. The
+generative verification on \code{V} and \code{E} is the same as in the default mode.
+\code{verify_linear_amd} is a permissive exploratory screen (maximum AMD excess over
+a bulk Gaussian reference above zero), not a calibrated test; if it cannot be
+evaluated numerically, \code{numerically_resolved} becomes \code{FALSE}.
 }
 \examples{
 set.seed(123)

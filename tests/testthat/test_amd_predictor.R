@@ -82,6 +82,29 @@ test_that("preprocessing reports imputations absent from training", {
   expect_identical(diagnostics$unexpected_nonfinite_values, 1L)
 })
 
+test_that("a curve with an adaptive m below 2 is rejected by the frozen drop-37 contract", {
+  set.seed(14)
+  X <- matrix(rnorm(60 * 30), ncol = 30)
+  curve <- compute_amd_curve(
+    X, its = 1L, nin = 2L, nsp = 3L,
+    seeds = matrix(c(1L, 2L), nrow = 1L, dimnames = list("start_1", c("2", "3"))),
+    verbose = FALSE, iter_max = 2000L
+  )
+  expect_lt(curve$settings$m, 2)
+  contract <- list(
+    numeric_candidates = 2:3,
+    curve_starts = 1L,
+    iter_max = 2000L,
+    m = 2,
+    selected_fit_rule = "minimum_objective_among_converged_starts"
+  )
+  prepared <- AMDconfigurations:::.amd_predictor_data(X)
+  expect_error(
+    AMDconfigurations:::.amd_validate_predictor_curve(curve, prepared, contract),
+    "frozen AMD contract"
+  )
+})
+
 test_that("curve-data validation rejects a mismatched data set", {
   set.seed(4)
   X <- matrix(rnorm(80), ncol = 2)
@@ -91,7 +114,7 @@ test_that("curve-data validation rejects a mismatched data set", {
       c(1L, 2L), nrow = 1L,
       dimnames = list("start_1", c("2", "3"))
     ),
-    verbose = FALSE, iter_max = 2000L
+    verbose = FALSE, iter_max = 2000L, m = 2
   )
   contract <- list(
     numeric_candidates = 2:3,

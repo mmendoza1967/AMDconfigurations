@@ -167,6 +167,16 @@
 #' Historical v1/v2 bundles remain reproducible with their matching historical
 #' package versions.
 #'
+#' @section Obtaining and verifying the bundle:
+#' The external `amd_predictor_bundle_v430.rds` file (about 22.7 MiB) is not
+#' part of the package tarball and is never downloaded by the package. Obtain
+#' it from the Zenodo record `doi:10.5281/zenodo.25162719` or from the GitHub
+#' release of the matching package version, together with its manifest. The
+#' official SHA-256 of the v4.3.0 bundle is
+#' `3c2e205100cfc4788661747b8cd033f746f4ab595088376356fd4ec45e339dcf`. If the
+#' file is missing the function stops with a local error and makes no network
+#' call; if the checksum differs the bundle is not loaded.
+#'
 #' @param path Path to an `amd_predictor_bundle_v430` or
 #'   `amd_predictor_bundle_v3_drop37` RDS file.
 #' @param sha256 Expected 64-character SHA-256 from the matching bundle manifest.
@@ -676,6 +686,7 @@ load_amd_predictor <- function(path, sha256) {
 
 .predict_amd_v430 <- function(data, predictor, curve = NULL, seed = 2026L,
                               verbose = TRUE, call_obj = NULL) {
+  .preserve_caller_rng({
   .amd_v43_validate_bundle(predictor)
   if (length(verbose) != 1L || is.na(verbose) || !is.logical(verbose)) {
     stop("verbose must be TRUE or FALSE.", call. = FALSE)
@@ -834,6 +845,7 @@ load_amd_predictor <- function(path, sha256) {
   )
   class(out) <- "amd_prediction"
   out
+  })
 }
 
 #' Propose a modal resolution from an AMD analysis
@@ -897,7 +909,12 @@ load_amd_predictor <- function(path, sha256) {
 #' synthetic cohorts rather than an analytical cross-PRNG guarantee.
 #' Reliability and coverage for arbitrary real-world distributions remain
 #' unestablished, and neither the numerical AMD peak nor a certainty threshold
-#' acts as an automatic `K` decision rule. When assigning observations to
+#' acts as an automatic `K` decision rule. The split-conformal guarantee of the
+#' Mondrian Ordinal Hulls refers to exchangeability *within each true-count
+#' band* between the analysed data's nonconformity score and the scores of the
+#' synthetic `cal_B` calibration bank; it is not a guarantee for observational
+#' data with dependent rows (repeated measures, families, batches) or from
+#' distributions unlike the simulation families. When assigning observations to
 #' empirical configurations, pass a `compute_amd_curve()` object and an
 #' explicitly justified `c` to [assign_configurations()].
 #'

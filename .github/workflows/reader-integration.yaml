@@ -13,7 +13,7 @@ on:
       release_tag:
         description: 'Versioned GitHub release containing the v4.3.0 model asset'
         required: true
-        default: 'v0.5.0'
+        default: 'v0.6.0'
         type: string
 
 name: External reader integration
@@ -28,7 +28,7 @@ jobs:
     permissions:
       contents: write
     env:
-      AMD_RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name || 'v0.5.0' }}
+      AMD_RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name || 'v0.6.0' }}
     steps:
       - name: Fetch versioned v4.3.0 (including private draft) and v0.4.0 drop-37 models
         shell: bash
@@ -74,7 +74,7 @@ jobs:
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
-      AMD_RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name || 'v0.5.0' }}
+      AMD_RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name || 'v0.6.0' }}
     steps:
       - uses: actions/checkout@v4
       - uses: r-lib/actions/setup-pandoc@v2

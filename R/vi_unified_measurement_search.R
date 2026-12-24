@@ -286,7 +286,16 @@
     if (length(exp_vec) != n || any(!is.finite(exp_vec)) || any(exp_vec <= 0)) {
       stop("exposure must be a positive finite numeric vector of length nrow(X).", call. = FALSE)
     }
-    var_exp <- (.amd_v43_np_std0(log(pmax(exp_vec[D_indices], 1e-12))) > 0.05)
+    log_e_ext <- log(exp_vec)
+    if (max(abs(log_e_ext - mean(log_e_ext[D_indices]))) > 300.0) {
+      stop("exposure spans more than 300 natural-log units relative to the D anchor; ",
+           "rescale or remove degenerate near-zero exposures.", call. = FALSE)
+    }
+    if (any(!is.finite(counts / exp_vec))) {
+      stop("counts / exposure produces non-finite rates; rescale exposure to moderate units.",
+           call. = FALSE)
+    }
+    var_exp <- (max(log_e_ext[D_indices]) - min(log_e_ext[D_indices]) > 16.0 * .Machine$double.eps)
   } else {
     q_D <- quanta[D_indices]
     cv_quanta <- .amd_v43_np_std0(q_D) / max(mean(q_D), 1e-30)
@@ -342,7 +351,11 @@
     }
   }
 
-  base_offset <- if (var_exp) {
+  base_offset <- if (has_ext) {
+    # Explicit exposure: offsets are log(e_i) minus the mean of log(e) on D only;
+    # no truncation and no dependence on rows of V or E in the anchor.
+    log_e_ext - mean(log_e_ext[D_indices])
+  } else if (var_exp) {
     ref_scale <- exp(mean(log(pmax(exp_vec[D_indices], 1e-12))))
     log(pmax(exp_vec, 1e-12) / ref_scale)
   } else {
@@ -371,19 +384,11 @@
   D_indices <- as.integer(D_indices)
 
   if (isTRUE(meas$has_external_exposure)) {
-    var_ext <- (.amd_v43_np_std0(log(pmax(meas$base_exposure[D_indices], 1e-12))) > 0.05)
-    if (!var_ext) {
-      out <- rep(0.0, n)
-      attr(out, "valid") <- TRUE
-      attr(out, "source") <- "constant_exposure"
-      attr(out, "n_complement_cols") <- p
-      attr(out, "comp_compatible") <- rep(TRUE, n)
-      return(out)
-    }
-    ref_D <- exp(mean(log(pmax(meas$base_exposure[D_indices], 1e-12))))
-    out <- log(pmax(meas$base_exposure, 1e-12) / max(ref_D, 1e-12))
-    attr(out, "valid") <- TRUE
-    attr(out, "source") <- "external_exposure"
+    log_e <- log(meas$base_exposure)
+    var_ext <- (max(log_e[D_indices]) - min(log_e[D_indices]) > 16.0 * .Machine$double.eps)
+    out <- log_e - mean(log_e[D_indices])
+    attr(out, "valid") <- isTRUE(all(is.finite(out)) && max(abs(out)) <= 300.0)
+    attr(out, "source") <- if (var_ext) "external_exposure" else "constant_exposure"
     attr(out, "n_complement_cols") <- p
     attr(out, "comp_compatible") <- rep(TRUE, n)
     return(out)
@@ -596,7 +601,83 @@
   energy
 }
 
-.vi_build_views_D <- function(X_D, meas_D) {
+# Linear-scale discovery views (no logarithm, no per-column standardisation):
+# the geometry that Euclidean AMD will use is kept. Columns are only centred and
+# the whole matrix is divided by one global root-mean-square column deviation, so
+# relative column amplitudes are preserved. Leading unimodal axes (megafactors)
+# are deflated in a second view so that they cannot hide multimodal directions.
+.vi_build_linear_views_D <- function(X_D, meas_D) {
+  n_D <- nrow(X_D)
+  if (identical(meas_D$regime, "count")) {
+    exp_scale <- exp(meas_D$base_offset)
+    min_nnz <- max(8L, as.integer(0.012 * n_D))
+    act <- which(colSums(meas_D$counts > 0) >= min_nnz)
+    if (length(act) < min(32L, ncol(X_D))) act <- seq_len(ncol(X_D))
+    M <- meas_D$counts[, act, drop = FALSE] / exp_scale
+    cols <- act
+  } else {
+    M <- X_D
+    cols <- seq_len(ncol(X_D))
+  }
+  Mc <- sweep(M, 2L, colMeans(M), "-")
+  v_col <- colSums(Mc * Mc) / max(n_D - 1L, 1L)
+  keep <- which(v_col > 1e-12 * max(max(v_col), 1e-300))
+  views <- list()
+  if (length(keep) < 4L) return(views)
+  Mc <- Mc[, keep, drop = FALSE]
+  cols <- cols[keep]
+  g_scale <- sqrt(mean(colSums(Mc * Mc) / max(n_D - 1L, 1L)))
+  Zl <- Mc / g_scale
+  e_lin <- .vi_compute_knn_energy(Zl, k_nn = 24L)
+  views[[1L]] <- list(name = "linear_rms", Z = Zl, active_cols = cols,
+                      energy = e_lin, hint = NULL, linear = TRUE)
+
+  p_act <- ncol(Zl)
+  if (p_act >= 12L) {
+    Res <- Zl
+    mp_sub <- (1.0 + sqrt(as.double(p_act) / as.double(n_D)))^2
+    removed <- 0L
+    for (round_i in 1:2) {
+      nu <- min(8L, nrow(Res), ncol(Res))
+      sv <- svd(Res, nu = nu, nv = 0L)
+      axes <- list()
+      for (iu in seq_len(ncol(sv$u))) {
+        u <- sv$u[, iu]
+        bv <- .vi_robust_bimodality_and_valley(u)
+        var_exp <- (sv$d[[iu]]^2) / (as.double(n_D) - 1.0)
+        if (var_exp > 1.35 * mp_sub && bv$kurt > 2.45 && bv$valley < 0.08 && bv$bc < 0.54) {
+          axes[[length(axes) + 1L]] <- u
+        }
+      }
+      if (length(axes) == 0L) break
+      Uq <- qr.Q(qr(do.call(cbind, axes)))
+      Res <- Res - Uq %*% crossprod(Uq, Res)
+      removed <- removed + length(axes)
+    }
+    if (removed > 0L) {
+      v_r <- colSums(Res * Res) / max(n_D - 1L, 1L)
+      keep_r <- which(v_r > 1e-12 * max(max(v_r), 1e-300))
+      if (length(keep_r) >= 4L) {
+        Rs <- Res[, keep_r, drop = FALSE] / sqrt(mean(v_r[keep_r]))
+        raw_hint <- order(e_lin, decreasing = TRUE)[seq_len(min(p_act, 450L))]
+        pos_map <- rep(0L, p_act)
+        pos_map[keep_r] <- seq_along(keep_r)
+        mapped <- pos_map[raw_hint]
+        mapped <- mapped[mapped > 0L]
+        views[[length(views) + 1L]] <- list(
+          name = "linear_deflated", Z = Rs, active_cols = cols[keep_r],
+          energy = NULL, hint = mapped, linear = TRUE
+        )
+      }
+    }
+  }
+  views
+}
+
+.vi_build_views_D <- function(X_D, meas_D, discovery_scale = "stabilized") {
+  if (identical(discovery_scale, "linear")) {
+    return(.vi_build_linear_views_D(X_D, meas_D))
+  }
   n_D <- nrow(X_D); p_tot <- ncol(X_D)
   views <- list()
 
@@ -607,7 +688,7 @@
     act_nnz <- which(colSums(C_D > 0) >= min_nnz)
     if (length(act_nnz) < min(32L, p_tot)) act_nnz <- seq_len(p_tot)
 
-    rate_D <- C_D[, act_nnz, drop = FALSE] / pmax(exp_scale, 1e-12)
+    rate_D <- C_D[, act_nnz, drop = FALSE] / exp_scale
     log_D <- log(rate_D + 0.375)
     st1 <- .vi_standardize_cols(log_D)
     Z_clip <- .amd_v43_clip(st1$Z, -5.5, 5.5)
@@ -678,13 +759,21 @@
 }
 
 .vi_scan_view_candidates <- function(view_name, Z, active_cols, precomputed_energy = NULL,
-                                     seed_hint = NULL, sizes = c(10L, 16L, 24L, 32L, 48L)) {
+                                     seed_hint = NULL, sizes = c(10L, 16L, 24L, 32L, 48L),
+                                     linear_scale = FALSE) {
   n <- nrow(Z); p <- ncol(Z)
   valid_sizes <- sizes[sizes <= p]
   if (length(valid_sizes) == 0L) return(list())
   max_s <- max(valid_sizes)
 
-  zc_clip <- .amd_v43_clip(Z, -4.5, 4.5)
+  # Marginal shape screening is scale free; in linear views the columns keep
+  # their relative amplitude, so the shape statistics use unit-variance copies.
+  Z_shape <- if (isTRUE(linear_scale)) {
+    sweep(Z, 2L, pmax(apply(Z, 2L, stats::sd), 1e-12), "/")
+  } else {
+    Z
+  }
+  zc_clip <- .amd_v43_clip(Z_shape, -4.5, 4.5)
   zc2_col <- zc_clip * zc_clip
   m3 <- colMeans(zc2_col * zc_clip)
   m4 <- pmax(colMeans(zc2_col * zc2_col), 1.0)
@@ -743,7 +832,11 @@
       sy <- .amd_v43_np_std0(y)
       if (sy <= 1e-15) next
       y <- (y - mean(y)) / sy
-      mean_r2 <- (sy * sy) / as.double(s)
+      mean_r2 <- if (isTRUE(linear_scale)) {
+        mean((as.double(crossprod(Z_shape[, sup, drop = FALSE], y)) / as.double(n))^2)
+      } else {
+        (sy * sy) / as.double(s)
+      }
       if (mean_r2 < (1.0 / as.double(s)) + 1.6 / as.double(n)) next
 
       yc <- .amd_v43_clip(y, -4.5, 4.5)
@@ -774,7 +867,8 @@
       y_init <- as.double(B0 %*% w_init)
       y_init <- (y_init - mean(y_init)) / max(.amd_v43_np_std0(y_init), 1e-15)
       bv0 <- .vi_robust_bimodality_and_valley(y_init)
-      coh0 <- mean((as.double(crossprod(B0, y_init)) / as.double(n))^2)
+      B0_coh <- if (isTRUE(linear_scale)) Z_shape[, it$sup, drop = FALSE] else B0
+      coh0 <- mean((as.double(crossprod(B0_coh, y_init)) / as.double(n))^2)
       obj0 <- bv0$modal_score + 0.12 * log1p(as.double(s) * coh0)
       active_seeds[[length(active_seeds) + 1L]] <- list(
         s = s, sup = it$sup, w = w_init, y = y_init, obj = obj0, alive = TRUE
@@ -832,7 +926,8 @@
         next
       }
       bv_c <- .vi_robust_bimodality_and_valley(y_c)
-      coh_c <- mean((as.double(crossprod(B_c, y_c)) / as.double(n))^2)
+      Bc_coh <- if (isTRUE(linear_scale)) Z_shape[, cand_sup, drop = FALSE] else B_c
+      coh_c <- mean((as.double(crossprod(Bc_coh, y_c)) / as.double(n))^2)
       obj_c <- bv_c$modal_score + 0.12 * log1p(as.double(k_take) * coh_c)
       if (obj_c > sd$obj + 1e-4) {
         active_seeds[[idx_m]]$sup <- cand_sup
@@ -852,7 +947,7 @@
     if (exists(fkey, envir = seen_final, inherits = FALSE)) next
     assign(fkey, TRUE, envir = seen_final)
     bv <- .vi_robust_bimodality_and_valley(sd$y)
-    B_ref <- Z[, sd$sup, drop = FALSE]
+    B_ref <- if (isTRUE(linear_scale)) Z_shape[, sd$sup, drop = FALSE] else Z[, sd$sup, drop = FALSE]
     corrs_in <- as.double(crossprod(B_ref, sd$y)) / as.double(n)
     mean_r2 <- mean(corrs_in * corrs_in)
     neff <- (sum(abs(sd$w))^2) / max(sum(sd$w^2), 1e-30)
@@ -877,17 +972,23 @@
   candidates
 }
 
-.vi_discover_candidate_blocks <- function(X_D, meas_D, max_directions = 6L, max_block_size = 96L) {
+.vi_discover_candidate_blocks <- function(X_D, meas_D, max_directions = 6L, max_block_size = 96L,
+                                          discovery_scale = "stabilized") {
   n_D <- nrow(X_D)
-  views <- .vi_build_views_D(X_D, meas_D)
+  views <- .vi_build_views_D(X_D, meas_D, discovery_scale = discovery_scale)
   all_cands <- list()
   for (vw in views) {
-    sc <- .vi_scan_view_candidates(vw$name, vw$Z, vw$active_cols, precomputed_energy = vw$energy, seed_hint = vw$hint)
+    sc <- .vi_scan_view_candidates(vw$name, vw$Z, vw$active_cols, precomputed_energy = vw$energy,
+                                   seed_hint = vw$hint, linear_scale = isTRUE(vw$linear))
     if (length(sc) > 0L) all_cands <- c(all_cands, sc)
   }
 
   if (length(all_cands) == 0L) {
-    sd_v <- apply(X_D, 2L, stats::sd)
+    sd_v <- if (identical(discovery_scale, "linear") && identical(meas_D$regime, "count")) {
+      apply(meas_D$counts / exp(meas_D$base_offset), 2L, stats::sd)
+    } else {
+      apply(X_D, 2L, stats::sd)
+    }
     cols <- sort.int(order(sd_v, decreasing = TRUE)[seq_len(min(16L, ncol(X_D)))])
     return(list(
       blocks = list(list(block_id = "block1", kind = "fallback", view = "fallback", columns = cols, proposals = list(cols))),
@@ -1087,15 +1188,64 @@
   lgamma(Y + sh_mat) - lgamma(sh_mat) - lgamma(Y + 1.0) + sh_mat * (log_sh - den) + Y * (eta - den)
 }
 
-.vi_prune_count_support_on_D <- function(Y_D, offset_D, columns, seed_val = 2026L) {
+# Two internal folds on D: odd/even rows by default (as in 0.5.0), or whole
+# blocks when block identifiers are supplied (so that rows of one block never
+# serve as training and held-out data of the same fold pair).
+.vi_prune_folds <- function(n, block_D = NULL) {
+  if (is.null(block_D)) {
+    return(list(A = seq.int(1L, n, by = 2L), B = seq.int(2L, n, by = 2L),
+                viable = (n >= 8L)))
+  }
+  # With block identifiers the folds are ALWAYS whole blocks: there is no
+  # fallback to row-level splitting. Blocks are assigned greedily by decreasing
+  # size to the lighter fold (deterministic, balanced). If two whole-block folds
+  # with at least four rows each cannot be formed, `viable` is FALSE and the
+  # caller keeps the unpruned candidate block.
+  b <- as.character(block_D)
+  ub <- unique(b)
+  if (length(ub) < 2L) {
+    return(list(A = integer(0L), B = integer(0L), viable = FALSE))
+  }
+  sz <- vapply(ub, function(u) sum(b == u), integer(1L))
+  ord <- order(-sz, seq_along(ub))
+  blocks_A <- character(0L); blocks_B <- character(0L)
+  n_A <- 0L; n_B <- 0L
+  for (idx_u in ord) {
+    if (n_A < n_B || (n_A == n_B && length(blocks_A) <= length(blocks_B))) {
+      blocks_A <- c(blocks_A, ub[[idx_u]])
+      n_A <- n_A + sz[[idx_u]]
+    } else {
+      blocks_B <- c(blocks_B, ub[[idx_u]])
+      n_B <- n_B + sz[[idx_u]]
+    }
+  }
+  idx_A <- which(b %in% blocks_A)
+  idx_B <- which(b %in% blocks_B)
+  viable <- (length(blocks_A) >= 1L && length(blocks_B) >= 1L &&
+             length(idx_A) >= 4L && length(idx_B) >= 4L)
+  list(A = idx_A, B = idx_B, viable = viable)
+}
+
+.vi_prune_count_support_on_D <- function(Y_D, offset_D, columns, seed_val = 2026L,
+                                         discovery_scale = "stabilized", block_D = NULL) {
+  if (identical(discovery_scale, "linear")) {
+    # Purely linear route: exposure-adjusted rates, no logarithm and no
+    # per-column standardisation.
+    return(.vi_prune_continuous_support_on_D(
+      Y_D / exp(offset_D), columns, seed_val = seed_val,
+      discovery_scale = "linear", block_D = block_D, min_size = 5L
+    ))
+  }
   n <- nrow(Y_D); p <- ncol(Y_D)
   cols_arr <- as.integer(columns)
   if (p <= 8L) return(list(sort.int(cols_arr)))
 
-  idx_A <- seq.int(1L, n, by = 2L)
-  idx_B <- seq.int(2L, n, by = 2L)
+  fl0 <- .vi_prune_folds(n, block_D)
+  if (!isTRUE(fl0$viable)) return(list(sort.int(cols_arr)))
+  idx_A <- fl0$A
+  idx_B <- fl0$B
   exp_off <- exp(offset_D)
-  Y_rate <- Y_D / pmax(exp_off, 1e-12)
+  Y_rate <- Y_D / exp_off
   L_all <- log(Y_rate + 0.375)
   sd_all <- apply(L_all, 2L, stats::sd)
   Z_all <- sweep(sweep(L_all, 2L, colMeans(L_all), "-"), 2L, ifelse(sd_all > 1e-12, sd_all, 1.0), "/")
@@ -1107,6 +1257,7 @@
   for (K in 2:4) {
     llK_fold_sum <- numeric(p)
     ll0_env <- list()
+    ll0_n <- list()
     for (fl in folds) {
       tr <- fl[[1L]]; te <- fl[[2L]]
       Y_tr <- Y_D[tr, , drop = FALSE]; Y_te <- Y_D[te, , drop = FALSE]
@@ -1171,6 +1322,7 @@
         }
         ll_d <- colSums(.vi_nb_ll_colwise(Y_te, eta_d, sh))
         ll0_env[[dk]] <- if (is.null(ll0_env[[dk]])) ll_d else (ll0_env[[dk]] + ll_d)
+        ll0_n[[dk]] <- (if (is.null(ll0_n[[dk]])) 0L else ll0_n[[dk]]) + length(te)
       }
 
       aK <- matrix(0.0, nrow = K, ncol = p)
@@ -1206,7 +1358,10 @@
       }
     }
 
-    ll0_mat <- do.call(rbind, ll0_env)
+    # Only null alternatives scored on every held-out observation of both folds
+    # may enter the comparison with the mixture (equal coverage).
+    full_cov <- vapply(names(ll0_env), function(dk) identical(as.integer(ll0_n[[dk]]), as.integer(n)), logical(1L))
+    ll0_mat <- do.call(rbind, ll0_env[full_cov])
     ll0_best_col <- apply(ll0_mat, 2L, max)
     oof_gain_K <- llK_fold_sum - ll0_best_col
     proper_sum <- sum(pmax(oof_gain_K, -1.5))
@@ -1239,16 +1394,26 @@
   proposals[seq_len(min(3L, length(proposals)))]
 }
 
-.vi_prune_continuous_support_on_D <- function(X_D, columns, seed_val = 2026L) {
+.vi_prune_continuous_support_on_D <- function(X_D, columns, seed_val = 2026L,
+                                              discovery_scale = "stabilized", block_D = NULL,
+                                              min_size = 4L) {
+  min_size <- as.integer(min_size)
   n <- nrow(X_D); p <- ncol(X_D)
   cols_arr <- as.integer(columns)
   if (p <= 8L) return(list(sort.int(cols_arr)))
 
   mu <- colMeans(X_D)
-  sd_v <- pmax(apply(X_D, 2L, stats::sd), 1e-12)
+  sd_v <- if (identical(discovery_scale, "linear")) {
+    # One global root-mean-square deviation: relative column amplitudes survive.
+    rep(max(sqrt(mean(apply(X_D, 2L, stats::var))), 1e-12), p)
+  } else {
+    pmax(apply(X_D, 2L, stats::sd), 1e-12)
+  }
   Z <- sweep(sweep(X_D, 2L, mu, "-"), 2L, sd_v, "/")
-  idx_A <- seq.int(1L, n, by = 2L)
-  idx_B <- seq.int(2L, n, by = 2L)
+  fl0 <- .vi_prune_folds(n, block_D)
+  if (!isTRUE(fl0$viable)) return(list(sort.int(cols_arr)))
+  idx_A <- fl0$A
+  idx_B <- fl0$B
 
   best_block_tot <- -1e18
   best_oof_gain <- numeric(p)
@@ -1257,6 +1422,7 @@
   for (K in 2:4) {
     llK_fold_sum <- numeric(p)
     ll0_env <- list()
+    ll0_n <- list()
     for (fl in folds) {
       tr <- fl[[1L]]; te <- fl[[2L]]
       Z_tr <- Z[tr, , drop = FALSE]; Z_te <- Z[te, , drop = FALSE]
@@ -1314,6 +1480,7 @@
         var_mat <- matrix(rep(var_d, each = nrow(Z_te)), nrow = nrow(Z_te), ncol = p)
         ll_d <- colSums(-0.5 * (log(2.0 * pi * var_mat) + ((Z_te - pred_d)^2) / var_mat))
         ll0_env[[dk]] <- if (is.null(ll0_env[[dk]])) ll_d else (ll0_env[[dk]] + ll_d)
+        ll0_n[[dk]] <- (if (is.null(ll0_n[[dk]])) 0L else ll0_n[[dk]]) + length(te)
       }
 
       n_te <- nrow(Z_te)
@@ -1337,7 +1504,10 @@
       }
     }
 
-    ll0_mat <- do.call(rbind, ll0_env)
+    # Only null alternatives scored on every held-out observation of both folds
+    # may enter the comparison with the mixture (equal coverage).
+    full_cov <- vapply(names(ll0_env), function(dk) identical(as.integer(ll0_n[[dk]]), as.integer(n)), logical(1L))
+    ll0_mat <- do.call(rbind, ll0_env[full_cov])
     ll0_best_col <- apply(ll0_mat, 2L, max)
     oof_gain_K <- llK_fold_sum - ll0_best_col
     proper_sum <- sum(pmax(oof_gain_K, -1.5))
@@ -1353,17 +1523,22 @@
   thr_ladder <- if (max_g < 9.0) c(1.40, 0.30, -0.35) else c(max(3.60, 0.065 * max_g), 1.80, 0.35)
   for (thr in thr_ladder) {
     idx <- which(best_oof_gain > thr)
-    if (length(idx) >= 4L) {
+    if (length(idx) >= min_size) {
       cand <- sort.int(cols_arr[idx])
       if (!has_vec(proposals, cand)) proposals[[length(proposals) + 1L]] <- cand
     }
   }
   if (length(proposals) == 0L) {
-    k_top <- min(max(6L, p %/% 2L), p)
+    k_top <- min(max(6L, min_size, p %/% 2L), p)
     top_idx <- order(best_oof_gain, decreasing = TRUE)[seq_len(k_top)]
     proposals[[1L]] <- sort.int(cols_arr[top_idx])
   }
   full_sorted <- sort.int(cols_arr)
+  if (identical(discovery_scale, "linear")) {
+    keep <- proposals[seq_len(min(2L, length(proposals)))]
+    if (!has_vec(keep, full_sorted)) keep[[length(keep) + 1L]] <- full_sorted
+    return(keep)
+  }
   if (length(full_sorted) <= 10L && !has_vec(proposals, full_sorted)) {
     proposals[[length(proposals) + 1L]] <- full_sorted
   }

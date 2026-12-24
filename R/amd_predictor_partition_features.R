@@ -11,17 +11,7 @@ partition_safe_ratio <- function(numerator, denominator,
 }
 
 partition_with_seed <- function(seed, expression) {
-  had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  if (had_seed) old_seed <- get(".Random.seed", envir = .GlobalEnv)
-  on.exit({
-    if (had_seed) {
-      assign(".Random.seed", old_seed, envir = .GlobalEnv)
-    } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-      rm(".Random.seed", envir = .GlobalEnv)
-    }
-  }, add = TRUE)
-  set.seed(as.integer(seed))
-  force(expression)
+  .with_preserved_seed(as.integer(seed), expression)
 }
 
 partition_quantile <- function(values, probability, fallback = NA_real_) {

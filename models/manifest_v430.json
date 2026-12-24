@@ -1,4 +1,4 @@
-{
+﻿{
   "schema": "amd_public_model_manifest_v430",
   "file": "amd_predictor_bundle_v430.rds",
   "bytes": 23835548,
@@ -10,7 +10,7 @@
   "extractor_config_hash": "44fdb446fa788b82",
   "source_pickle_sha256": "38c03cd2fa88b66f996666677b957868e0577487a6bb6a0a28dc14e3060cfc72",
   "zenodo_doi": "10.5281/zenodo.25162719",
-  "compatible_package_release": "0.5.0",
+  "compatible_package_release": "0.5.0 / 0.6.0",
   "pure_r_native_inference": true,
   "requires_python_or_ranger": false,
   "resolved_target": "operational_filtered_density_mode_count",

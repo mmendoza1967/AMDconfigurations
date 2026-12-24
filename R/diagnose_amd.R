@@ -15,7 +15,12 @@
 #' \describe{
 #'   \item{candidates}{One row per evaluated `c`, describing curve neighbours,
 #'     winning memberships, normalised membership entropy, top-two gaps and
-#'     hard and soft group-size balance. Boundary local maxima are `NA`, since
+#'     hard and soft group-size balance. Since 0.6.0 it also reports
+#'     prototype-separation guards (`min_center_distance`,
+#'     `median_center_distance`, `min_to_median_center_ratio` and the
+#'     descriptive flag `near_duplicate_centers`) that reveal a fuzzy c-means
+#'     solution with two prototypes almost on top of each other; they are `NA`
+#'     when centers are not stored. Boundary local maxima are `NA`, since
 #'     one neighbour is missing. A local maximum here means strictly greater
 #'     than both evaluated neighbours; plateaus are not classified as peaks.}
 #'   \item{groups}{One row per membership column at each `c`. Hard sizes use
@@ -135,6 +140,7 @@ diagnose_amd <- function(object, ambiguity_gap = 0.1) {
     hard_fraction <- hard_n / n
     soft_mass <- colSums(U)
     soft_fraction <- soft_mass / sum(soft_mass)
+    center_diag <- .amd_compute_center_diagnostics(fit$centers, fit$objective)
     candidate_rows[[index]] <- data.frame(
       c = candidate, amd = unname(values[[index]]),
       mean_winning_membership = mean(winning),
@@ -152,7 +158,11 @@ diagnose_amd <- function(object, ambiguity_gap = 0.1) {
       empty_hard_groups = sum(hard_n == 0),
       minimum_soft_fraction = min(soft_fraction),
       maximum_soft_fraction = max(soft_fraction),
-      soft_size_entropy = .amd_diagnostic_entropy(soft_fraction)
+      soft_size_entropy = .amd_diagnostic_entropy(soft_fraction),
+      min_center_distance = center_diag$min_center_distance,
+      median_center_distance = center_diag$median_center_distance,
+      min_to_median_center_ratio = center_diag$min_to_median_center_ratio,
+      near_duplicate_centers = center_diag$near_duplicate_centers
     )
     group_rows[[index]] <- data.frame(
       c = candidate, group = seq_len(candidate),
@@ -266,6 +276,45 @@ diagnose_amd <- function(object, ambiguity_gap = 0.1) {
   -sum(positive * log(positive)) / log(length(fractions))
 }
 
+# Descriptive guard against a fuzzy c-means solution that places two prototypes
+# almost on top of each other (for example in strongly skewed linear data,
+# where the majority core may be split in two, inflating AMD(c)).
+.amd_compute_center_diagnostics <- function(centers, objective = NA_real_,
+                                            collapse_ratio = 0.05) {
+  empty <- list(
+    min_center_distance = NA_real_, median_center_distance = NA_real_,
+    min_to_median_center_ratio = NA_real_, near_duplicate_centers = NA,
+    pair_distances = numeric(0L)
+  )
+  if (is.null(centers)) return(empty)
+  centers <- tryCatch(as.matrix(centers), error = function(e) NULL)
+  if (is.null(centers) || !is.numeric(centers) || nrow(centers) < 2L ||
+      any(!is.finite(centers))) {
+    return(empty)
+  }
+  d_pairs <- as.numeric(stats::dist(centers, method = "euclidean"))
+  d_min <- min(d_pairs)
+  d_med <- .amd_diagnostic_quantile(d_pairs, 0.5)
+  ratio <- if (is.finite(d_med) && d_med > 0) d_min / d_med else 0
+  span_ref <- max(d_pairs)
+  obj_rms <- if (length(objective) == 1L && is.finite(objective) && objective > 0) {
+    sqrt(as.double(objective))
+  } else {
+    NA_real_
+  }
+  near_dup <- isTRUE(
+    d_min == 0 ||
+      (span_ref > 0 && d_min <= sqrt(.Machine$double.eps) * span_ref) ||
+      (nrow(centers) >= 3L && ratio < collapse_ratio) ||
+      (is.finite(obj_rms) && d_min < collapse_ratio * obj_rms)
+  )
+  list(
+    min_center_distance = d_min, median_center_distance = d_med,
+    min_to_median_center_ratio = ratio, near_duplicate_centers = near_dup,
+    pair_distances = d_pairs
+  )
+}
+
 .amd_diagnostic_ari <- function(overlaps) {
   pairs <- function(x) {
     x <- as.double(x)
@@ -321,7 +370,11 @@ diagnose_amd <- function(object, ambiguity_gap = 0.1) {
     drop_next = "AMD(c) minus AMD at the next evaluated candidate; NA at the last.",
     at_boundary = "TRUE at the first or last evaluated candidate.",
     local_maximum = "Strictly above both evaluated neighbours; NA at boundaries, FALSE on plateaus.",
-    at_numerical_maximum = "AMD equals the highest evaluated value; includes all exact ties."
+    at_numerical_maximum = "AMD equals the highest evaluated value; includes all exact ties.",
+    min_center_distance = "Smallest Euclidean distance between two stored prototypes (fitted-data coordinates); NA when centers are not stored or c < 2.",
+    median_center_distance = "Median Euclidean distance over all prototype pairs; NA when centers are not stored.",
+    min_to_median_center_ratio = "Smallest over median prototype distance; values near 0 flag a prototype placed almost on top of another.",
+    near_duplicate_centers = "Descriptive collapse flag: TRUE when two prototypes are numerically identical, when for c >= 3 the smallest/median distance ratio is below 0.05, or when the smallest distance is below 5 percent of the root fuzzy objective; NA when centers are not stored."
   )
   group <- c(
     c = "Evaluated candidate count.",
@@ -354,6 +407,8 @@ diagnose_amd <- function(object, ambiguity_gap = 0.1) {
     scale[fields == "ari"] <- "[-1, 1]"
     scale[fields %in% c("at_boundary", "local_maximum",
                         "at_numerical_maximum")] <- "logical"
+    scale[fields %in% c("min_center_distance", "median_center_distance")] <- "[0, Inf)"
+    scale[fields == "near_duplicate_centers"] <- "logical"
     data.frame(table = table_name, variable = fields,
                definition = unname(definitions), scale = scale)
   }

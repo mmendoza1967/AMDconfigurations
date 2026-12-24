@@ -345,37 +345,134 @@
 #' @param seed Positive integer seed used only when `nrow(X) > win_size`
 #'   (caller's RNG state is preserved).
 #' @param cfg Optional list overriding `.amd_v43_default_extractor_config()`.
+#' @param block_id Optional vector of length `nrow(X)` identifying correlated
+#'   observation blocks (for example individuals with repeated measures, genetic
+#'   families or batches). It never changes the primary result; when supplied,
+#'   a `block_sensitivity` component reports how much `m_star` would change if
+#'   the number of independent units, rather than the number of rows, were used
+#'   in the finite-sample noise edge, and `m_star` / `d_bulk` recomputed on the
+#'   matrix of block means (when there are at least five blocks).
+#' @param n_effective Optional single number (at least 2) giving an assumed
+#'   effective number of independent observations, used only for the
+#'   `block_sensitivity` diagnostic. If `block_id` is supplied and `n_effective`
+#'   is `NULL`, the number of unique blocks is used.
+#'
+#' @details
+#' The calculation treats every row as an independent observation when it
+#' evaluates the random-noise edge of the spectrum. For stacked repeated
+#' measures this understates finite-sample noise; `block_id` and `n_effective`
+#' quantify the consequence without altering the default behaviour.
 #'
 #' @return Named list containing `d_eff_total`, `d_bulk_raw_deflated`,
 #'   `sphericity_sb`, `sphericity_weight`, `d_bulk`, `n_spikes`, `gamma_win`,
-#'   `p_bbp`, `p_noise`, `p_star`, and `m_star`.
+#'   `p_bbp`, `p_noise`, `p_star`, and `m_star`. When `block_id` or
+#'   `n_effective` is supplied, a further component `block_sensitivity` is
+#'   added.
 #' @examples
 #' set.seed(42)
 #' X <- matrix(rnorm(200 * 25), nrow = 200, ncol = 25)
 #' spec <- compute_adaptive_fuzzifier(X)
 #' spec$m_star
 #' @export
-compute_adaptive_fuzzifier <- function(X, win_size = 1200L, seed = 2026L, cfg = NULL) {
-  X <- as.matrix(X)
-  if (!is.numeric(X) || any(!is.finite(X))) {
-    stop("X must be a finite numeric matrix or data frame.", call. = FALSE)
-  }
-  storage.mode(X) <- "double"
-  if (nrow(X) < 5L || ncol(X) < 1L) {
-    stop("X must have at least 5 rows and 1 column.", call. = FALSE)
-  }
-  cfg <- .amd_v43_resolve_cfg(cfg)
-  win_size <- as.integer(win_size)
-  seed_use <- .amd_v43_derive_seed(seed, 0.0)
-  if (nrow(X) > win_size) {
-    st <- .amd_v43_streaming_mean_and_rms(X)
-    idx <- .amd_with_seed(seed_use, sort.int(sample.int(nrow(X), size = win_size, replace = FALSE)))
-    X_win <- .amd_v43_standardize_matrix(X[idx, , drop = FALSE], st$mu, st$rms)
+compute_adaptive_fuzzifier <- function(X, win_size = 1200L, seed = 2026L, cfg = NULL,
+                                       block_id = NULL, n_effective = NULL) {
+  .preserve_caller_rng({
+    X <- as.matrix(X)
+    if (!is.numeric(X) || any(!is.finite(X))) {
+      stop("X must be a finite numeric matrix or data frame.", call. = FALSE)
+    }
+    storage.mode(X) <- "double"
+    if (nrow(X) < 5L || ncol(X) < 1L) {
+      stop("X must have at least 5 rows and 1 column.", call. = FALSE)
+    }
+    if (!is.null(block_id) && length(block_id) != nrow(X)) {
+      stop("block_id must have one entry per row of X.", call. = FALSE)
+    }
+    if (!is.null(block_id) && anyNA(block_id)) {
+      stop("block_id must not contain missing values.", call. = FALSE)
+    }
+    if (!is.null(n_effective) &&
+        (length(n_effective) != 1L || !is.numeric(n_effective) ||
+         !is.finite(n_effective) || n_effective < 2)) {
+      stop("n_effective must be one finite number >= 2.", call. = FALSE)
+    }
+    cfg <- .amd_v43_resolve_cfg(cfg)
+    win_size <- as.integer(win_size)
+    seed_use <- .amd_v43_derive_seed(seed, 0.0)
+    if (nrow(X) > win_size) {
+      st <- .amd_v43_streaming_mean_and_rms(X)
+      idx <- .amd_with_seed(seed_use, sort.int(sample.int(nrow(X), size = win_size, replace = FALSE)))
+      X_win <- .amd_v43_standardize_matrix(X[idx, , drop = FALSE], st$mu, st$rms)
+    } else {
+      st <- .amd_v43_streaming_mean_and_rms(X)
+      X_win <- .amd_v43_standardize_matrix(X, st$mu, st$rms)
+    }
+    out <- .amd_v43_compute_bulk_and_mstar(X_win, cfg = cfg)
+    if (!is.null(block_id) || !is.null(n_effective)) {
+      out$block_sensitivity <- .amd_v43_block_sensitivity(
+        X, out, n_win = nrow(X_win), block_id = block_id,
+        n_effective = n_effective, win_size = win_size, seed = seed, cfg = cfg
+      )
+    }
+    out
+  })
+}
+
+# Closed-form m* for a given bulk dimension and sample size (same formulas as
+# .amd_v43_compute_bulk_and_mstar(), isolated for sensitivity diagnostics).
+.amd_v43_mstar_from_dbulk <- function(d_bulk, n, cfg) {
+  gamma <- d_bulk / as.double(n)
+  p_bbp <- d_bulk / (cfg$d0_stiffness * (1.0 + gamma))
+  eta_tw <- ((1.0 + sqrt(gamma))^2) * (1.0 + (as.double(n)^(-2.0 / 3.0)))
+  p_noise <- cfg$kappa_noise * d_bulk / (2.0 * eta_tw) - 1.0
+  p_star <- max(1.0, min(p_bbp, p_noise))
+  list(p_bbp = p_bbp, p_noise = p_noise, p_star = p_star,
+       m_star = 1.0 + 1.0 / p_star)
+}
+
+.amd_v43_block_sensitivity <- function(X, primary, n_win, block_id, n_effective,
+                                       win_size, seed, cfg) {
+  n_rows <- nrow(X)
+  blocks <- if (is.null(block_id)) NULL else as.character(block_id)
+  n_blocks <- if (is.null(blocks)) NA_integer_ else length(unique(blocks))
+  n_eff_used <- if (!is.null(n_effective)) {
+    as.double(n_effective)
   } else {
-    st <- .amd_v43_streaming_mean_and_rms(X)
-    X_win <- .amd_v43_standardize_matrix(X, st$mu, st$rms)
+    as.double(n_blocks)
   }
-  .amd_v43_compute_bulk_and_mstar(X_win, cfg = cfg)
+  n_eval <- max(2.0, min(n_eff_used, as.double(n_win)))
+  at_neff <- .amd_v43_mstar_from_dbulk(primary$d_bulk, n_eval, cfg)
+  out <- list(
+    n_rows = n_rows,
+    n_unique_blocks = n_blocks,
+    n_effective_requested = n_eff_used,
+    n_effective_used = n_eval,
+    d_bulk_row_iid = primary$d_bulk,
+    m_star_row_iid = primary$m_star,
+    m_star_at_n_effective = at_neff$m_star,
+    m_star_shift_at_n_effective = at_neff$m_star - primary$m_star,
+    m_star_block_means = NA_real_,
+    d_bulk_block_means = NA_real_,
+    note = paste0(
+      "Diagnostic only: the primary m_star treats every row as independent. ",
+      "m_star_at_n_effective holds d_bulk fixed and evaluates the noise edge at ",
+      "the stated effective sample size."
+    )
+  )
+  if (!is.null(blocks) && n_blocks >= 5L) {
+    sums <- rowsum(X, group = blocks, reorder = FALSE)
+    counts <- as.double(table(factor(blocks, levels = unique(blocks))))
+    block_means <- sums / counts
+    bm <- tryCatch(
+      compute_adaptive_fuzzifier(block_means, win_size = win_size, seed = seed, cfg = cfg),
+      error = function(e) NULL
+    )
+    if (!is.null(bm)) {
+      out$m_star_block_means <- bm$m_star
+      out$d_bulk_block_means <- bm$d_bulk
+    }
+  }
+  out
 }
 
 .amd_v43_compute_bulk_and_mstar <- function(X_win, cfg) {
@@ -1242,6 +1339,7 @@ compute_canonical_m2_curve_streaming <- function(data,
                                                  refine_iters = 6L,
                                                  scale_data = FALSE,
                                                  seed = 2026L) {
+  .preserve_caller_rng({
   X <- as.matrix(data)
   if (!is.numeric(X)) stop("data must be numeric.", call. = FALSE)
   X <- X[stats::complete.cases(X), , drop = FALSE]
@@ -1283,6 +1381,7 @@ compute_canonical_m2_curve_streaming <- function(data,
     out[[i]] <- full_c$amd_canonical
   }
   out
+  })
 }
 
 .amd_v43_adjusted_rand_score <- function(u, v) {
