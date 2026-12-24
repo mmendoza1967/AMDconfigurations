@@ -13,6 +13,7 @@
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/amd_reproducibility_manifest.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/amd_score.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/assign_configurations.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/compare_configuration_replication.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/compute_adaptive_fuzzifier.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/compute_amd_curve.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/compute_canonical_m2_curve_streaming.html</loc></url>
@@ -23,14 +24,20 @@
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/plot.amd_curve.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/plot.amd_prediction.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/plot_AMD.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/plot_amd_configurations.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/predict_amd.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_curve.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_diagnostics.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_paired_persistence.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_prediction.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_projection.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_replication_comparison.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.amd_vi_verification.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/print.summary.amd_vi_verification.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/project_configurations.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/summary.amd_curve.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/summary.amd_prediction.html</loc></url>
 <url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/summary.amd_vi_verification.html</loc></url>
+<url><loc>https://mmendoza1967.github.io/AMDconfigurations/reference/test_paired_persistence_centered.html</loc></url>
 </urlset>
 

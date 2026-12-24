@@ -131,8 +131,13 @@ backed by empirical prospective validation on blind synthetic cohorts
 rather than an analytical cross-PRNG guarantee. Reliability and coverage
 for arbitrary real-world distributions remain unestablished, and neither
 the numerical AMD peak nor a certainty threshold acts as an automatic
-`K` decision rule. When assigning observations to empirical
-configurations, pass a
+`K` decision rule. The split-conformal guarantee of the Mondrian Ordinal
+Hulls refers to exchangeability *within each true-count band* between
+the analysed data's nonconformity score and the scores of the synthetic
+`cal_B` calibration bank; it is not a guarantee for observational data
+with dependent rows (repeated measures, families, batches) or from
+distributions unlike the simulation families. When assigning
+observations to empirical configurations, pass a
 [`compute_amd_curve()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_amd_curve.md)
 object and an explicitly justified `c` to
 [`assign_configurations()`](https://mmendoza1967.github.io/AMDconfigurations/reference/assign_configurations.md).

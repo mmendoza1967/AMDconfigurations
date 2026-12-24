@@ -15,7 +15,7 @@ supplies the membership matrix evaluated by amd_score() at each c."></head><body
 
     <a class="navbar-brand me-2" href="../index.html">AMDconfigurations</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -38,7 +38,7 @@ supplies the membership matrix evaluated by amd_score() at each c."></head><body
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Compute an Average Membership Degree (AMD) curve</h1>
-      <small class="dont-index">Source: <a href="https://github.com/mmendoza1967/AMDconfigurations/blob/v0.5.0/R/compute_amd_curve.R" class="external-link"><code>R/compute_amd_curve.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/mmendoza1967/AMDconfigurations/blob/main/R/compute_amd_curve.R" class="external-link"><code>R/compute_amd_curve.R</code></a></small>
       <div class="d-none name"><code>compute_amd_curve.Rd</code></div>
     </div>
 
@@ -63,7 +63,7 @@ supplies the membership matrix evaluated by <code><a href="amd_score.html">amd_s
 <span>  open_device <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  scale_data <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  iter_max <span class="op">=</span> <span class="fl">100</span>,</span>
-<span>  m <span class="op">=</span> <span class="fl">2</span>,</span>
+<span>  m <span class="op">=</span> <span class="st">"adaptive"</span>,</span>
 <span>  preselect_top_sd <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -122,10 +122,12 @@ public 0.1.0 function. It has no effect when <code>plot_curve = FALSE</code>.</p
 
 
 <dt id="arg-m">m<a class="anchor" aria-label="anchor" href="#arg-m"></a></dt>
-<dd><p>Fuzziness parameter; either one finite number greater than one
-(default <code>2</code>) or <code>"adaptive"</code>, which evaluates Design Rule 1 of
-<code>AMD Reader v4.3.0</code> via <code><a href="compute_adaptive_fuzzifier.html">compute_adaptive_fuzzifier()</a></code> and records the
-resulting <code>m_star</code> and spectral bulk summary in <code>settings</code>.</p></dd>
+<dd><p>Fuzziness parameter; either <code>"adaptive"</code> (default since 0.6.0),
+which evaluates Design Rule 1 of <code>AMD Reader v4.3.0</code> via
+<code><a href="compute_adaptive_fuzzifier.html">compute_adaptive_fuzzifier()</a></code> and records the resulting <code>m_star</code> and
+spectral bulk summary in <code>settings</code> (it requires at least 5 complete rows),
+or one finite number greater than one (for example <code>m = 2</code> to reproduce
+analyses made with the fixed fuzzifier of versions up to 0.5.0).</p></dd>
 
 
 <dt id="arg-preselect-top-sd">preselect_top_sd<a class="anchor" aria-label="anchor" href="#arg-preselect-top-sd"></a></dt>
@@ -175,6 +177,32 @@ number of unique random starts and generate a warning.</p>
 returned by <code><a href="amd_reproducibility_manifest.html">amd_reproducibility_manifest()</a></code>. Retrieve the manifest
 immediately after each curve and save one copy of every distinct identifier.
 Curves sharing an identifier can share the saved copy.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="what-the-fuzzifier-m-controls-plain-language-explanation-">What the fuzzifier m controls (plain-language explanation)<a class="anchor" aria-label="anchor" href="#what-the-fuzzifier-m-controls-plain-language-explanation-"></a></h2>
+
+
+<p>Fuzzy c-means does not force every observation into exactly one group. It
+gives each observation a membership share in every group, and the fuzzifier
+<code>m</code> decides how <em>sharp</em> those shares are. A value of <code>m</code> close to 1 gives
+contrasted shares (an observation belongs almost entirely to its nearest
+prototype); a larger <code>m</code> blurs them towards equal shares.</p>
+<p>The classical value <code>m = 2</code> works well when the data have few independent
+directions of variation. When many independent variables are measured and
+the group separation does not grow with the square root of their number,
+distances between all pairs of observations become almost equal, and with
+<code>m = 2</code> every prototype can be drawn towards the overall centre of the cloud
+so that the memberships lose contrast. Redundant or strongly correlated
+variables do not cause this, because they add little <em>effective</em> dimension.
+The default <code>m = "adaptive"</code> measures the effective dimension of the
+noise-like bulk of the data and lowers <code>m</code> below 2 only when that is needed
+(it returns exactly 2 when that dimension is at most 4, and it can also stay
+at 2 above it). In small samples it also puts a brake on how far <code>m</code> can
+fall, so that chance clumps of points are not mistaken for groups. It is a
+design rule, not a universal guarantee against collapse. The value used is
+stored in <code>settings$m</code> (and <code>settings$m_mode</code>).
+Supply a number, for example <code>m = 2</code>, to reproduce analyses made with a fixed
+fuzzifier.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

@@ -33,3 +33,14 @@ load_amd_predictor(path, sha256)
 
 An object inheriting from class `"amd_predictor"` (and
 `"amd_predictor_v430"` for `v4.3.0` bundles).
+
+## Obtaining and verifying the bundle
+
+The external `amd_predictor_bundle_v430.rds` file (about 22.7 MiB) is
+not part of the package tarball and is never downloaded by the package.
+Obtain it from the Zenodo record `doi:10.5281/zenodo.25162719` or from
+the GitHub release of the matching package version, together with its
+manifest. The official SHA-256 of the v4.3.0 bundle is
+`3c2e205100cfc4788661747b8cd033f746f4ab595088376356fd4ec45e339dcf`. If
+the file is missing the function stops with a local error and makes no
+network call; if the checksum differs the bundle is not loaded.

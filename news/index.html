@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">AMDconfigurations</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -30,11 +30,49 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/mmendoza1967/AMDconfigurations/blob/v0.5.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/mmendoza1967/AMDconfigurations/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="0.5.0" id="amdconfigurations-050">AMDconfigurations 0.5.0<a class="anchor" aria-label="anchor" href="#amdconfigurations-050"></a></h2>
+<h2 class="pkg-version" data-toc-text="0.6.0" id="amdconfigurations-060">AMDconfigurations 0.6.0<a class="anchor" aria-label="anchor" href="#amdconfigurations-060"></a></h2>
+<div class="section level3">
+<h3 id="changed-default-0-6-0">Changed default<a class="anchor" aria-label="anchor" href="#changed-default-0-6-0"></a></h3>
+<ul><li>
+<strong>Breaking change in default output when the bulk dimension exceeds 4:</strong> <code><a href="../reference/compute_amd_curve.html">compute_amd_curve()</a></code> and the standalone mode of <code><a href="../reference/assign_configurations.html">assign_configurations()</a></code> now use <code>m = "adaptive"</code> by default (spectral-adaptive fuzzifier of Design Rule 1). If the estimated bulk dimension <code>D_bulk</code> is at most 4 the result is exactly <code>m = 2</code>, as before. A larger <code>D_bulk</code> is necessary but not sufficient for <code>m</code> to fall below 2: the finite-sample noise edge can still keep <code>m = 2</code>. The adaptive value is a design rule against prototype collapse, not a universal guarantee. Pass a number such as <code>m = 2</code> to reproduce analyses made with earlier versions. The function signatures are unchanged. <code>m = "adaptive"</code> needs at least 5 complete rows and now fails with an explicit message otherwise. <code><a href="../reference/compute_amd_curve.html">?compute_amd_curve</a></code> explains in plain language what <code>m</code> controls and why it should fall below 2 in high-dimensional data. Frozen-reader workflows (<code><a href="../reference/predict_amd.html">predict_amd()</a></code> with <code>drop-37</code> bundles) still use the contract value <code>m = 2</code>.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="informative-variables-identify_vi_amd-0-6-0">Informative variables (<code>identify_vi_amd()</code>)<a class="anchor" aria-label="anchor" href="#informative-variables-identify_vi_amd-0-6-0"></a></h3>
+<ul><li>New optional <code>block_id</code>: <code>D</code>, <code>V</code> and <code>E</code> are built from whole blocks (families, individuals with repeated measures, batches); contrasts in <code>V</code> and <code>E</code> average within blocks and use blocks - 1 degrees of freedom; per-row and per-block scores are stored in the audit.</li>
+<li>New <code>$X_selected_linear</code> (counts divided by the confirmed exposure) ready for <code>compute_amd_curve(..., scale_data = FALSE)</code>.</li>
+<li>An explicit <code>exposure</code> that is not exactly constant is always honoured. Its anchor mean is computed strictly on <code>D</code> (or <code>D</code> + <code>V</code> for the sealed refit) without including rows of <code>E</code>, and exposure units do not matter. Global representability checks require finite <code>counts / exposure</code> rates and offsets within 300 natural-log units across all rows (so an extreme <code>E</code> exposure beyond 300 natural-log units from the <code>D</code> + <code>V</code> anchor safely triggers fallback to <code>D</code>-anchored offsets). <code>$X_selected_linear</code> is the selected counts divided by the user’s exposure.</li>
+<li>New <code>discovery_scale = "linear"</code> (search in linear scale, with deflation of unimodal megafactors) and <code>verify_linear_amd = TRUE</code> (held-out check of Euclidean AMD on <code>E</code>). With the defaults (<code>block_id = NULL</code>, <code>discovery_scale = "stabilized"</code>, <code>verify_linear_amd = FALSE</code>, <code>exposure = NULL</code>) the stabilised <code>VI-UNIFIED-2.1.0</code> search and envelope pipeline is preserved, with one correction inherited from 0.5.0: during the internal support pruning on <code>D</code>, every null alternative is now compared with the mixture on the same held-out rows (previously a null scored on a single fold could compete with the mixture scored on both). Results can therefore differ from 0.5.0 in rare cases. With <code>block_id</code>, the internal pruning folds are always whole blocks (balanced by size); if two such folds of at least four rows cannot be formed the unpruned block is kept. An explicit <code>exposure</code> must yield finite count/exposure rates and lie within 300 natural-log units of the <code>D</code> anchor mean (falling back to the <code>D</code>-anchored offsets if the <code>D</code> + <code>V</code> refit anchor exceeds 300 natural-log units).</li>
+<li>Documentation of the offset anchoring (<code>D</code> for discovery and validation, <code>D</code> + <code>V</code> for the sealed refit before <code>E</code>).</li>
+</ul></div>
+<div class="section level3">
+<h3 id="new-utilities-0-6-0">New utilities<a class="anchor" aria-label="anchor" href="#new-utilities-0-6-0"></a></h3>
+<ul><li>
+<code><a href="../reference/project_configurations.html">project_configurations()</a></code> projects new observations onto frozen prototypes and frozen <code>m</code> with exact handling of zero distances, without recentring, and reports the distance to the nearest prototype with an out-of-coverage alarm. Variables are matched by name (an ambiguous reference is an error) and numerical compatibility of <code>ref_data</code> against the stored fit objective and memberships is checked.</li>
+<li>
+<code><a href="../reference/compare_configuration_replication.html">compare_configuration_replication()</a></code> compares the frozen projection with an independent refit (Hungarian matching of prototypes in original coordinates, full-denominator ARI and worst Jaccard, prototype and class-mean shifts, and <code>m*</code> / <code>D_bulk</code> of both fits).</li>
+<li>
+<code><a href="../reference/test_paired_persistence_centered.html">test_paired_persistence_centered()</a></code> centred paired persistence with exact within-block permutations, invariant to the displacement common to a block.</li>
+<li>
+<code><a href="../reference/compute_adaptive_fuzzifier.html">compute_adaptive_fuzzifier()</a></code> gains <code>block_id</code> / <code>n_effective</code> to report how <code>m*</code> would change if the number of independent units replaced the number of rows.</li>
+<li>
+<code><a href="../reference/diagnose_amd.html">diagnose_amd()</a></code> and <code><a href="../reference/assign_configurations.html">assign_configurations()</a></code> report prototype-separation guards (<code>min_center_distance</code>, <code>median_center_distance</code>, <code>min_to_median_center_ratio</code>, <code>near_duplicate_centers</code>).</li>
+<li>
+<code><a href="../reference/plot_amd_configurations.html">plot_amd_configurations()</a></code> and <code>plot_AMD(type = "configurations")</code> draw, always together, the AMD curve, the prototype plane and the disc of directions.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="reproducibility-and-documentation-0-6-0">Reproducibility and documentation<a class="anchor" aria-label="anchor" href="#reproducibility-and-documentation-0-6-0"></a></h3>
+<ul><li>
+<code><a href="../reference/compute_adaptive_fuzzifier.html">compute_adaptive_fuzzifier()</a></code>, <code><a href="../reference/compute_canonical_m2_curve_streaming.html">compute_canonical_m2_curve_streaming()</a></code>, <code><a href="../reference/predict_amd.html">predict_amd()</a></code> (v4.3.0), <code><a href="../reference/identify_vi_amd.html">identify_vi_amd()</a></code> and <code><a href="../reference/test_paired_persistence_centered.html">test_paired_persistence_centered()</a></code> restore the caller’s <code>.Random.seed</code> (or its absence) on exit.</li>
+<li>
+<code><a href="../reference/load_amd_predictor.html">?load_amd_predictor</a></code> documents how to obtain the external bundle and its official SHA-256; <code><a href="../reference/predict_amd.html">?predict_amd</a></code> states the within-band exchangeability assumption of the conformal guarantee.</li>
+</ul></div>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.5.0" id="amdconfigurations-050">AMDconfigurations 0.5.0<a class="anchor" aria-label="anchor" href="#amdconfigurations-050"></a></h2><p class="text-muted">CRAN release: 2026-12-15</p>
 <div class="section level3">
 <h3 id="spectral-adaptive-fuzzifier-streaming-curves-and-pure-r-amd-reader-v430-0-5-0">Spectral-adaptive fuzzifier, streaming curves, and pure-R AMD Reader v4.3.0<a class="anchor" aria-label="anchor" href="#spectral-adaptive-fuzzifier-streaming-curves-and-pure-r-amd-reader-v430-0-5-0"></a></h3>
 <ul><li>Added <code><a href="../reference/compute_adaptive_fuzzifier.html">compute_adaptive_fuzzifier()</a></code> implementing Design Rule 1 of <code>AMD Reader v4.3.0</code>: Satterthwaite isolation-guarded radial winsorization, Gavish-Donoho / BBP iterative spike deflation, fourth-order 4-index U-statistic bulk participation dimension <code>D_bulk</code>, smooth sphericity blending, and the closed-form BBP / Tracy-Widom fuzzifier <code>m*(D_bulk, n_win)</code> in <code>(1, 2]</code>.</li>

@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">AMDconfigurations</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,7 +53,7 @@
       <h1>The computational core of Average Membership Degree</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/mmendoza1967/AMDconfigurations/blob/v0.5.0/vignettes/AMDconfigurations.Rmd" class="external-link"><code>vignettes/AMDconfigurations.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/mmendoza1967/AMDconfigurations/blob/main/vignettes/AMDconfigurations.Rmd" class="external-link"><code>vignettes/AMDconfigurations.Rmd</code></a></small>
       <div class="d-none name"><code>AMDconfigurations.Rmd</code></div>
     </div>
 
@@ -223,15 +223,17 @@ cutoff. Diagnostics not measured are listed explicitly in
 <h2 id="spectral-adaptive-fuzzifier-streaming-curves-and-vi-verification-v0-5-0">Spectral-adaptive fuzzifier, streaming curves, and VI verification
 (v0.5.0)<a class="anchor" aria-label="anchor" href="#spectral-adaptive-fuzzifier-streaming-curves-and-vi-verification-v0-5-0"></a>
 </h2>
-<p>In higher-dimensional settings
-(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>&gt;</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">D &gt; 4</annotation></semantics></math>),
+<p>In higher effective dimensions
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>D</mi><mrow><mi mathvariant="normal">b</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">k</mi></mrow></msub><mo>&gt;</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">D_{\mathrm{bulk}} &gt; 4</annotation></semantics></math>),
 fixed
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">m = 2</annotation></semantics></math>
 fuzzy
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>c</mi><annotation encoding="application/x-tex">c</annotation></semantics></math>-means
-suffers from barycentric prototype collapse unless mode separation
-scales with
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msqrt><mi>D</mi></msqrt><annotation encoding="application/x-tex">\sqrt{D}</annotation></semantics></math>.
+can suffer from barycentric prototype collapse unless mode separation
+scales accordingly
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>D</mi><mrow><mi mathvariant="normal">b</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">k</mi></mrow></msub><mo>&gt;</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">D_{\mathrm{bulk}} &gt; 4</annotation></semantics></math>
+is necessary, not sufficient, for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>m</mi><mo>⋆</mo></msup><mo>&lt;</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">m^\star &lt; 2</annotation></semantics></math>).
 Version 0.5.0 introduces <code><a href="../reference/compute_adaptive_fuzzifier.html">compute_adaptive_fuzzifier()</a></code> (and
 <code>compute_amd_curve(..., m = "adaptive")</code>), linear-memory
 per-pass streaming curves via
@@ -261,7 +263,12 @@ factors, Sinh–Arcsinh
 skew-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math>
 warps, and 1D
 curved-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math>
-manifolds) unimodal envelopes.</p>
+manifolds) unimodal envelopes (up to seven count or eight continuous
+null specifications; see <code><a href="../reference/identify_vi_amd.html">?identify_vi_amd</a></code>). With
+<code>block_id</code>, blocks are the independent units: at least 15
+blocks (6/4/4 in <code>D</code>/<code>V</code>/<code>E</code>) are
+required, so a study with only six repeatedly sampled trees has six
+independent units and cannot be analysed with this function.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">spec</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/compute_adaptive_fuzzifier.html">compute_adaptive_fuzzifier</a></span><span class="op">(</span><span class="va">X</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>d_bulk <span class="op">=</span> <span class="va">spec</span><span class="op">$</span><span class="va">d_bulk</span>, m_star <span class="op">=</span> <span class="va">spec</span><span class="op">$</span><span class="va">m_star</span><span class="op">)</span></span>
@@ -283,6 +290,111 @@ manifolds) unimodal envelopes.</p>
 <span><span class="co">#&gt; 0.3466339 0.6309742 0.6310537 0.5890124</span></span></code></pre></div>
 </div>
 <div class="section level2">
+<h2 id="what-the-fuzzifier-m-does-in-plain-words">What the fuzzifier <code>m</code> does, in plain words<a class="anchor" aria-label="anchor" href="#what-the-fuzzifier-m-does-in-plain-words"></a>
+</h2>
+<p>Fuzzy c-means gives every observation a <em>share</em> of membership
+in each group, and the fuzzifier
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+decides how sharp those shares are:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+close to 1 gives contrasted shares, a larger
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+blurs them towards equal shares. The classical value
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">m = 2</annotation></semantics></math>
+works well when the data have few independent directions of variation.
+When many independent variables are measured, distances between all
+pairs of observations become almost equal, and with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">m = 2</annotation></semantics></math>
+the prototypes can be drawn towards the centre of the cloud. Redundant
+or strongly correlated variables add little <em>effective</em> dimension
+and do not do this. Since version 0.6.0 the default
+<code>m = "adaptive"</code> measures that effective dimension and lowers
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+below 2 only when needed (it returns exactly 2 when that dimension is at
+most 4, and it can stay at 2 above that); in small samples it limits how
+far
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+can fall, so that chance clumps of points are not mistaken for groups.
+It is a design rule, not a universal guarantee. Use <code>m = 2</code>
+explicitly to reproduce earlier analyses.</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">adaptive_curve</span><span class="op">$</span><span class="va">settings</span><span class="op">$</span><span class="va">m</span></span>
+<span><span class="co">#&gt; [1] 2</span></span>
+<span><span class="va">amd_curve</span><span class="op">$</span><span class="va">settings</span><span class="op">$</span><span class="va">m_mode</span></span>
+<span><span class="co">#&gt; [1] "adaptive"</span></span></code></pre></div>
+</div>
+<div class="section level2">
+<h2 id="showing-configurations-together-with-the-curve">Showing configurations together with the curve<a class="anchor" aria-label="anchor" href="#showing-configurations-together-with-the-curve"></a>
+</h2>
+<p><code><a href="../reference/plot_amd_configurations.html">plot_amd_configurations()</a></code> always draws three
+synchronised panels for one explicit <code>c</code>: the AMD curve, the
+plane of the two axes that best separate the prototypes (a <em>map</em>:
+levels are kept) and the disc of directions (a <em>compass</em>: size is
+ignored and only the direction of each response is shown). Groups that
+differ mainly in magnitude overlap on the disc, which is why the three
+panels are never offered separately.</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">geometry</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/plot_amd_configurations.html">plot_amd_configurations</a></span><span class="op">(</span><span class="va">amd_curve</span>, <span class="va">X</span>, c <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span></code></pre></div>
+<p><img src="AMDconfigurations_files/figure-html/configurations-plot-1.png" class="r-plt" alt="" width="864"></p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">geometry</span><span class="op">$</span><span class="va">between_prototype_energy_pct</span>, <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] 100</span></span></code></pre></div>
+</div>
+<div class="section level2">
+<h2 id="new-observations-replication-and-repeated-visits">New observations, replication and repeated visits<a class="anchor" aria-label="anchor" href="#new-observations-replication-and-repeated-visits"></a>
+</h2>
+<p>Observations that were not used to fit a curve can be projected onto
+the frozen prototypes and frozen
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+without refitting and without recentring. Because memberships always sum
+to one, a remote observation still receives a membership; the distance
+to the nearest prototype and the <code>out_of_coverage</code> flag
+reveal it.</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">11</span><span class="op">)</span></span>
+<span><span class="va">X_new</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">30</span>, mean <span class="op">=</span> <span class="fl">0</span>, sd <span class="op">=</span> <span class="fl">0.7</span><span class="op">)</span>, ncol <span class="op">=</span> <span class="fl">3</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">30</span>, mean <span class="op">=</span> <span class="fl">8</span>, sd <span class="op">=</span> <span class="fl">0.7</span><span class="op">)</span>, ncol <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">projection</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/project_configurations.html">project_configurations</a></span><span class="op">(</span><span class="va">X_new</span>, <span class="va">amd_curve</span>, c <span class="op">=</span> <span class="fl">3</span>, ref_data <span class="op">=</span> <span class="va">X</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">projection</span><span class="op">$</span><span class="va">cluster</span><span class="op">)</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt;  1  2 </span></span>
+<span><span class="co">#&gt; 10 10</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">projection</span><span class="op">$</span><span class="va">out_of_coverage</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] 0</span></span>
+<span></span>
+<span><span class="va">comparison</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/compare_configuration_replication.html">compare_configuration_replication</a></span><span class="op">(</span></span>
+<span>  <span class="va">X_new</span>, <span class="va">amd_curve</span>, c <span class="op">=</span> <span class="fl">3</span>, its <span class="op">=</span> <span class="fl">5</span>, ref_data <span class="op">=</span> <span class="va">X</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>ari <span class="op">=</span> <span class="va">comparison</span><span class="op">$</span><span class="va">ari</span>, worst_jaccard <span class="op">=</span> <span class="va">comparison</span><span class="op">$</span><span class="va">worst_jaccard</span><span class="op">)</span></span>
+<span><span class="co">#&gt;           ari worst_jaccard </span></span>
+<span><span class="co">#&gt;     0.7757167     0.0000000</span></span></code></pre></div>
+<p><code>ref_data</code> must keep the original values and row order of
+the observations used to fit the curve (this is checked against the
+stored fit). The shifts of prototypes and of hard-class means reported
+by <code><a href="../reference/compare_configuration_replication.html">compare_configuration_replication()</a></code> are descriptive
+summaries: none of them separates population drift from sampling
+variation or from the dependence of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>m</mi><mo>⋆</mo></msup><annotation encoding="application/x-tex">m^\star</annotation></semantics></math>
+on the sample size.</p>
+<p>For two visits to the same individuals,
+<code><a href="../reference/test_paired_persistence_centered.html">test_paired_persistence_centered()</a></code> removes the displacement
+shared by each block (for example a month-by-cohort cell) and tests,
+with within-block permutations, whether individuals keep their position
+relative to the block.</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">12</span><span class="op">)</span></span>
+<span><span class="va">individual</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">40</span> <span class="op">*</span> <span class="fl">3</span><span class="op">)</span>, ncol <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="va">visit1</span> <span class="op">&lt;-</span> <span class="va">individual</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">120</span>, sd <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span>, ncol <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="va">visit2</span> <span class="op">&lt;-</span> <span class="va">individual</span> <span class="op">+</span> <span class="fl">2</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">120</span>, sd <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span>, ncol <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/test_paired_persistence_centered.html">test_paired_persistence_centered</a></span><span class="op">(</span><span class="va">visit1</span>, <span class="va">visit2</span>, n_perm <span class="op">=</span> <span class="fl">99L</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Centred paired persistence (within-block permutation test)</span></span>
+<span><span class="co">#&gt;   Individuals evaluated: 40 in 1 block(s); excluded singletons: 0</span></span>
+<span><span class="co">#&gt;   Centred persistence index: 0.764   one-sided p = 0.0100 (99 permutations)</span></span>
+<span><span class="co">#&gt;   Mean squared displacement: raw 13.6, centred 1.396 (common block shift 12.2)</span></span></code></pre></div>
+</div>
+<div class="section level2">
 <h2 id="optional-model-assisted-interpretation">Optional model-assisted interpretation<a class="anchor" aria-label="anchor" href="#optional-model-assisted-interpretation"></a>
 </h2>
 <p>Version 0.4.0 uses the optional drop-37 reader. It uses five fitted
@@ -290,7 +402,7 @@ random forests in an external v3 drop-37 bundle; no models are
 downloaded or trained by the package. <code>ranger</code> and
 <code>digest</code> are needed only for this workflow. Obtain the model
 file and its expected SHA-256 from the same trusted release.</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">reader</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_amd_predictor.html">load_amd_predictor</a></span><span class="op">(</span><span class="va">bundle_path</span>, sha256 <span class="op">=</span> <span class="va">bundle_sha256</span><span class="op">)</span></span>
 <span><span class="va">result</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/predict_amd.html">predict_amd</a></span><span class="op">(</span><span class="va">X</span>, <span class="va">reader</span>, seed <span class="op">=</span> <span class="fl">123</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">result</span><span class="op">)</span></span>
@@ -353,7 +465,7 @@ these operations.</p>
 <p>The curve stores seeds, objectives, convergence, transformations,
 retained variables and the map of complete and omitted rows. It also
 links to a process-level software manifest.</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">manifest</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/amd_reproducibility_manifest.html">amd_reproducibility_manifest</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="va">amd_curve</span><span class="op">$</span><span class="va">manifest_id</span>, <span class="va">manifest</span><span class="op">$</span><span class="va">manifest_id</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] TRUE</span></span>
@@ -362,7 +474,7 @@ links to a process-level software manifest.</p>
 <span><span class="co">#&gt; [1] "R version 4.6.2 (2026-10-29)"</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $amdconfigurations_version</span></span>
-<span><span class="co">#&gt; [1] "0.5.0"</span></span>
+<span><span class="co">#&gt; [1] "0.6.0"</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $e1071_version</span></span>
 <span><span class="co">#&gt; [1] "1.7.17"</span></span>

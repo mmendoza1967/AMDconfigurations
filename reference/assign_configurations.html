@@ -11,7 +11,7 @@ requested c; no new clustering is performed."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">AMDconfigurations</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -34,7 +34,7 @@ requested c; no new clustering is performed."></head><body>
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Assign observations to a user-selected number of configurations</h1>
-      <small class="dont-index">Source: <a href="https://github.com/mmendoza1967/AMDconfigurations/blob/v0.5.0/R/assign_configurations.R" class="external-link"><code>R/assign_configurations.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/mmendoza1967/AMDconfigurations/blob/main/R/assign_configurations.R" class="external-link"><code>R/assign_configurations.R</code></a></small>
       <div class="d-none name"><code>assign_configurations.Rd</code></div>
     </div>
 
@@ -51,7 +51,7 @@ requested <code>c</code>; no new clustering is performed.</p>
 <span>  <span class="va">c</span>,</span>
 <span>  its <span class="op">=</span> <span class="fl">50</span>,</span>
 <span>  iter_max <span class="op">=</span> <span class="fl">100</span>,</span>
-<span>  m <span class="op">=</span> <span class="fl">2</span>,</span>
+<span>  m <span class="op">=</span> <span class="st">"adaptive"</span>,</span>
 <span>  scale_data <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  seeds <span class="op">=</span> <span class="cn">NULL</span></span>
@@ -86,8 +86,12 @@ an AMD curve.</p></dd>
 
 
 <dt id="arg-m">m<a class="anchor" aria-label="anchor" href="#arg-m"></a></dt>
-<dd><p>Fuzziness parameter greater than one in independent fitting mode
-(default: 2). Ignored when extracting from an AMD curve.</p></dd>
+<dd><p>Fuzziness parameter in independent fitting mode: <code>"adaptive"</code>
+(default since 0.6.0; spectral-adaptive Design Rule 1 evaluated by
+<code><a href="compute_adaptive_fuzzifier.html">compute_adaptive_fuzzifier()</a></code>, at least 5 complete rows) or one finite
+number greater than one (for example <code>m = 2</code> to reproduce earlier
+analyses). See <code><a href="compute_amd_curve.html">compute_amd_curve()</a></code> for a plain-language explanation.
+Ignored when extracting from an AMD curve.</p></dd>
 
 
 <dt id="arg-scale-data">scale_data<a class="anchor" aria-label="anchor" href="#arg-scale-data"></a></dt>

@@ -12,7 +12,7 @@ assign_configurations(
   c,
   its = 50,
   iter_max = 100,
-  m = 2,
+  m = "adaptive",
   scale_data = FALSE,
   verbose = TRUE,
   seeds = NULL
@@ -48,8 +48,14 @@ assign_configurations(
 
 - m:
 
-  Fuzziness parameter greater than one in independent fitting mode
-  (default: 2). Ignored when extracting from an AMD curve.
+  Fuzziness parameter in independent fitting mode: `"adaptive"` (default
+  since 0.6.0; spectral-adaptive Design Rule 1 evaluated by
+  [`compute_adaptive_fuzzifier()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_adaptive_fuzzifier.md),
+  at least 5 complete rows) or one finite number greater than one (for
+  example `m = 2` to reproduce earlier analyses). See
+  [`compute_amd_curve()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_amd_curve.md)
+  for a plain-language explanation. Ignored when extracting from an AMD
+  curve.
 
 - scale_data:
 

@@ -1,6 +1,116 @@
 # Changelog
 
+## AMDconfigurations 0.6.0
+
+### Changed default
+
+- **Breaking change in default output when the bulk dimension exceeds
+  4:**
+  [`compute_amd_curve()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_amd_curve.md)
+  and the standalone mode of
+  [`assign_configurations()`](https://mmendoza1967.github.io/AMDconfigurations/reference/assign_configurations.md)
+  now use `m = "adaptive"` by default (spectral-adaptive fuzzifier of
+  Design Rule 1). If the estimated bulk dimension `D_bulk` is at most 4
+  the result is exactly `m = 2`, as before. A larger `D_bulk` is
+  necessary but not sufficient for `m` to fall below 2: the
+  finite-sample noise edge can still keep `m = 2`. The adaptive value is
+  a design rule against prototype collapse, not a universal guarantee.
+  Pass a number such as `m = 2` to reproduce analyses made with earlier
+  versions. The function signatures are unchanged. `m = "adaptive"`
+  needs at least 5 complete rows and now fails with an explicit message
+  otherwise.
+  [`?compute_amd_curve`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_amd_curve.md)
+  explains in plain language what `m` controls and why it should fall
+  below 2 in high-dimensional data. Frozen-reader workflows
+  ([`predict_amd()`](https://mmendoza1967.github.io/AMDconfigurations/reference/predict_amd.md)
+  with `drop-37` bundles) still use the contract value `m = 2`.
+
+### Informative variables (`identify_vi_amd()`)
+
+- New optional `block_id`: `D`, `V` and `E` are built from whole blocks
+  (families, individuals with repeated measures, batches); contrasts in
+  `V` and `E` average within blocks and use blocks - 1 degrees of
+  freedom; per-row and per-block scores are stored in the audit.
+- New `$X_selected_linear` (counts divided by the confirmed exposure)
+  ready for `compute_amd_curve(..., scale_data = FALSE)`.
+- An explicit `exposure` that is not exactly constant is always
+  honoured. Its anchor mean is computed strictly on `D` (or `D` + `V`
+  for the sealed refit) without including rows of `E`, and exposure
+  units do not matter. Global representability checks require finite
+  `counts / exposure` rates and offsets within 300 natural-log units
+  across all rows (so an extreme `E` exposure beyond 300 natural-log
+  units from the `D` + `V` anchor safely triggers fallback to
+  `D`-anchored offsets). `$X_selected_linear` is the selected counts
+  divided by the user’s exposure.
+- New `discovery_scale = "linear"` (search in linear scale, with
+  deflation of unimodal megafactors) and `verify_linear_amd = TRUE`
+  (held-out check of Euclidean AMD on `E`). With the defaults
+  (`block_id = NULL`, `discovery_scale = "stabilized"`,
+  `verify_linear_amd = FALSE`, `exposure = NULL`) the stabilised
+  `VI-UNIFIED-2.1.0` search and envelope pipeline is preserved, with one
+  correction inherited from 0.5.0: during the internal support pruning
+  on `D`, every null alternative is now compared with the mixture on the
+  same held-out rows (previously a null scored on a single fold could
+  compete with the mixture scored on both). Results can therefore differ
+  from 0.5.0 in rare cases. With `block_id`, the internal pruning folds
+  are always whole blocks (balanced by size); if two such folds of at
+  least four rows cannot be formed the unpruned block is kept. An
+  explicit `exposure` must yield finite count/exposure rates and lie
+  within 300 natural-log units of the `D` anchor mean (falling back to
+  the `D`-anchored offsets if the `D` + `V` refit anchor exceeds 300
+  natural-log units).
+- Documentation of the offset anchoring (`D` for discovery and
+  validation, `D` + `V` for the sealed refit before `E`).
+
+### New utilities
+
+- [`project_configurations()`](https://mmendoza1967.github.io/AMDconfigurations/reference/project_configurations.md)
+  projects new observations onto frozen prototypes and frozen `m` with
+  exact handling of zero distances, without recentring, and reports the
+  distance to the nearest prototype with an out-of-coverage alarm.
+  Variables are matched by name (an ambiguous reference is an error) and
+  numerical compatibility of `ref_data` against the stored fit objective
+  and memberships is checked.
+- [`compare_configuration_replication()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compare_configuration_replication.md)
+  compares the frozen projection with an independent refit (Hungarian
+  matching of prototypes in original coordinates, full-denominator ARI
+  and worst Jaccard, prototype and class-mean shifts, and `m*` /
+  `D_bulk` of both fits).
+- [`test_paired_persistence_centered()`](https://mmendoza1967.github.io/AMDconfigurations/reference/test_paired_persistence_centered.md)
+  centred paired persistence with exact within-block permutations,
+  invariant to the displacement common to a block.
+- [`compute_adaptive_fuzzifier()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_adaptive_fuzzifier.md)
+  gains `block_id` / `n_effective` to report how `m*` would change if
+  the number of independent units replaced the number of rows.
+- [`diagnose_amd()`](https://mmendoza1967.github.io/AMDconfigurations/reference/diagnose_amd.md)
+  and
+  [`assign_configurations()`](https://mmendoza1967.github.io/AMDconfigurations/reference/assign_configurations.md)
+  report prototype-separation guards (`min_center_distance`,
+  `median_center_distance`, `min_to_median_center_ratio`,
+  `near_duplicate_centers`).
+- [`plot_amd_configurations()`](https://mmendoza1967.github.io/AMDconfigurations/reference/plot_amd_configurations.md)
+  and `plot_AMD(type = "configurations")` draw, always together, the AMD
+  curve, the prototype plane and the disc of directions.
+
+### Reproducibility and documentation
+
+- [`compute_adaptive_fuzzifier()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_adaptive_fuzzifier.md),
+  [`compute_canonical_m2_curve_streaming()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_canonical_m2_curve_streaming.md),
+  [`predict_amd()`](https://mmendoza1967.github.io/AMDconfigurations/reference/predict_amd.md)
+  (v4.3.0),
+  [`identify_vi_amd()`](https://mmendoza1967.github.io/AMDconfigurations/reference/identify_vi_amd.md)
+  and
+  [`test_paired_persistence_centered()`](https://mmendoza1967.github.io/AMDconfigurations/reference/test_paired_persistence_centered.md)
+  restore the caller’s `.Random.seed` (or its absence) on exit.
+- [`?load_amd_predictor`](https://mmendoza1967.github.io/AMDconfigurations/reference/load_amd_predictor.md)
+  documents how to obtain the external bundle and its official SHA-256;
+  [`?predict_amd`](https://mmendoza1967.github.io/AMDconfigurations/reference/predict_amd.md)
+  states the within-band exchangeability assumption of the conformal
+  guarantee.
+
 ## AMDconfigurations 0.5.0
+
+CRAN release: 2026-12-15
 
 ### Spectral-adaptive fuzzifier, streaming curves, and pure-R AMD Reader v4.3.0
 

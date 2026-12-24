@@ -33,9 +33,15 @@ An object of class `amd_diagnostics` with:
 
   One row per evaluated `c`, describing curve neighbours, winning
   memberships, normalised membership entropy, top-two gaps and hard and
-  soft group-size balance. Boundary local maxima are `NA`, since one
-  neighbour is missing. A local maximum here means strictly greater than
-  both evaluated neighbours; plateaus are not classified as peaks.
+  soft group-size balance. Since 0.6.0 it also reports
+  prototype-separation guards (`min_center_distance`,
+  `median_center_distance`, `min_to_median_center_ratio` and the
+  descriptive flag `near_duplicate_centers`) that reveal a fuzzy c-means
+  solution with two prototypes almost on top of each other; they are
+  `NA` when centers are not stored. Boundary local maxima are `NA`,
+  since one neighbour is missing. A local maximum here means strictly
+  greater than both evaluated neighbours; plateaus are not classified as
+  peaks.
 
 - groups:
 
@@ -131,12 +137,15 @@ diagnostics$candidates
 #>   empty_hard_groups minimum_soft_fraction maximum_soft_fraction
 #> 1                 0             0.4892867             0.5107133
 #> 2                 0             0.2642398             0.4608214
-#>   soft_size_entropy delta_previous   drop_next at_boundary local_maximum
-#> 1         0.9996688             NA -0.08893545        TRUE            NA
-#> 2         0.9682197     0.08893545          NA        TRUE            NA
-#>   at_numerical_maximum
-#> 1                FALSE
-#> 2                 TRUE
+#>   soft_size_entropy min_center_distance median_center_distance
+#> 1         0.9996688            5.940088               5.940088
+#> 2         0.9682197            2.265192               4.763151
+#>   min_to_median_center_ratio near_duplicate_centers delta_previous   drop_next
+#> 1                  1.0000000                  FALSE             NA -0.08893545
+#> 2                  0.4755658                  FALSE     0.08893545          NA
+#>   at_boundary local_maximum at_numerical_maximum
+#> 1        TRUE            NA                FALSE
+#> 2        TRUE            NA                 TRUE
 diagnostics$transitions
 #>   from_c to_c c_step amd_change       ari       nmi from_fragmentation
 #> 1      2    3      1 0.08893545 0.6666225 0.7125278              0.275

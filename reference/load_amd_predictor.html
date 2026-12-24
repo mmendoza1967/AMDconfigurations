@@ -23,7 +23,7 @@ package versions."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">AMDconfigurations</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -46,7 +46,7 @@ package versions."></head><body>
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Load an external AMD reader bundle (v4.3.0 or drop-37 v3)</h1>
-      <small class="dont-index">Source: <a href="https://github.com/mmendoza1967/AMDconfigurations/blob/v0.5.0/R/amd_predictor.R" class="external-link"><code>R/amd_predictor.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/mmendoza1967/AMDconfigurations/blob/main/R/amd_predictor.R" class="external-link"><code>R/amd_predictor.R</code></a></small>
       <div class="d-none name"><code>load_amd_predictor.Rd</code></div>
     </div>
 
@@ -85,6 +85,19 @@ The optional package <code>digest</code> is required for this integrity check.</
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An object inheriting from class <code>"amd_predictor"</code> (and
 <code>"amd_predictor_v430"</code> for <code>v4.3.0</code> bundles).</p>
+    </div>
+    <div class="section level2">
+    <h2 id="obtaining-and-verifying-the-bundle">Obtaining and verifying the bundle<a class="anchor" aria-label="anchor" href="#obtaining-and-verifying-the-bundle"></a></h2>
+
+
+<p>The external <code>amd_predictor_bundle_v430.rds</code> file (about 22.7 MiB) is not
+part of the package tarball and is never downloaded by the package. Obtain
+it from the Zenodo record <code>doi:10.5281/zenodo.25162719</code> or from the GitHub
+release of the matching package version, together with its manifest. The
+official SHA-256 of the v4.3.0 bundle is
+<code>3c2e205100cfc4788661747b8cd033f746f4ab595088376356fd4ec45e339dcf</code>. If the
+file is missing the function stops with a local error and makes no network
+call; if the checksum differs the bundle is not loaded.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

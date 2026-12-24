@@ -34,5 +34,5 @@ immediately after each curve and save one copy of every distinct
 ``` r
 manifest <- amd_reproducibility_manifest()
 manifest$manifest_id
-#> [1] "amd-20261215T030824198374Z-p7128-g1"
+#> [1] "amd-20261224T050910788619Z-p6319-g1"
 ```

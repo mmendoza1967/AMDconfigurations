@@ -97,7 +97,7 @@ evaluated by five ranger forests (0.4.0 contract).
 
     <a class="navbar-brand me-2" href="../index.html">AMDconfigurations</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -120,7 +120,7 @@ evaluated by five ranger forests (0.4.0 contract).
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Propose a modal resolution from an AMD analysis</h1>
-      <small class="dont-index">Source: <a href="https://github.com/mmendoza1967/AMDconfigurations/blob/v0.5.0/R/amd_predictor.R" class="external-link"><code>R/amd_predictor.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/mmendoza1967/AMDconfigurations/blob/main/R/amd_predictor.R" class="external-link"><code>R/amd_predictor.R</code></a></small>
       <div class="d-none name"><code>predict_amd.Rd</code></div>
     </div>
 
@@ -245,7 +245,12 @@ raw-matrix coverage is backed by empirical prospective validation on blind
 synthetic cohorts rather than an analytical cross-PRNG guarantee.
 Reliability and coverage for arbitrary real-world distributions remain
 unestablished, and neither the numerical AMD peak nor a certainty threshold
-acts as an automatic <code>K</code> decision rule. When assigning observations to
+acts as an automatic <code>K</code> decision rule. The split-conformal guarantee of the
+Mondrian Ordinal Hulls refers to exchangeability <em>within each true-count
+band</em> between the analysed data's nonconformity score and the scores of the
+synthetic <code>cal_B</code> calibration bank; it is not a guarantee for observational
+data with dependent rows (repeated measures, families, batches) or from
+distributions unlike the simulation families. When assigning observations to
 empirical configurations, pass a <code><a href="compute_amd_curve.html">compute_amd_curve()</a></code> object and an
 explicitly justified <code>c</code> to <code><a href="assign_configurations.html">assign_configurations()</a></code>.</p>
     </div>

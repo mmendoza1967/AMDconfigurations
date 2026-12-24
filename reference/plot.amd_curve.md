@@ -6,7 +6,14 @@ Plot method for AMD curve objects
 
 ``` r
 # S3 method for class 'amd_curve'
-plot(x, type = c("curve", "mean", "max"), open_device = FALSE, ...)
+plot(
+  x,
+  type = c("curve", "mean", "max", "configurations"),
+  open_device = FALSE,
+  ...,
+  data = NULL,
+  c = NULL
+)
 ```
 
 ## Arguments
@@ -29,6 +36,12 @@ plot(x, type = c("curve", "mean", "max"), open_device = FALSE, ...)
   Additional arguments passed to
   [`plot_AMD()`](https://mmendoza1967.github.io/AMDconfigurations/reference/plot_AMD.md).
 
+- data, c:
+
+  Used only by `type = "configurations"`; see
+  [`plot_AMD()`](https://mmendoza1967.github.io/AMDconfigurations/reference/plot_AMD.md).
+
 ## Value
 
-Invisibly returns `NULL`.
+Invisibly returns `NULL` (or the geometry list for
+`type = "configurations"`).

@@ -167,9 +167,11 @@ are listed explicitly in `diagnostics$unavailable`.
 
 ## Spectral-adaptive fuzzifier, streaming curves, and VI verification (v0.5.0)
 
-In higher-dimensional settings ($`D > 4`$), fixed $`m = 2`$ fuzzy
-$`c`$-means suffers from barycentric prototype collapse unless mode
-separation scales with $`\sqrt{D}`$. Version 0.5.0 introduces
+In higher effective dimensions ($`D_{\mathrm{bulk}} > 4`$), fixed
+$`m = 2`$ fuzzy $`c`$-means can suffer from barycentric prototype
+collapse unless mode separation scales accordingly
+($`D_{\mathrm{bulk}} > 4`$ is necessary, not sufficient, for
+$`m^\star < 2`$). Version 0.5.0 introduces
 [`compute_adaptive_fuzzifier()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compute_adaptive_fuzzifier.md)
 (and `compute_amd_curve(..., m = "adaptive")`), linear-memory per-pass
 streaming curves via
@@ -191,7 +193,13 @@ informative-variable identification and verification via
 against count (NB factors plus 1D/2D curved NB manifolds with strict
 complement exposure offsets) and continuous (Student-$`t`$ factors,
 Sinh–Arcsinh skew-$`t`$ warps, and 1D curved-$`t`$ manifolds) unimodal
-envelopes.
+envelopes (up to seven count or eight continuous null specifications;
+see
+[`?identify_vi_amd`](https://mmendoza1967.github.io/AMDconfigurations/reference/identify_vi_amd.md)).
+With `block_id`, blocks are the independent units: at least 15 blocks
+(6/4/4 in `D`/`V`/`E`) are required, so a study with only six repeatedly
+sampled trees has six independent units and cannot be analysed with this
+function.
 
 ``` r
 
@@ -213,6 +221,113 @@ stream_m2 <- compute_canonical_m2_curve_streaming(
 stream_m2
 #>         2         3         4         5 
 #> 0.3466339 0.6309742 0.6310537 0.5890124
+```
+
+## What the fuzzifier `m` does, in plain words
+
+Fuzzy c-means gives every observation a *share* of membership in each
+group, and the fuzzifier $`m`$ decides how sharp those shares are: $`m`$
+close to 1 gives contrasted shares, a larger $`m`$ blurs them towards
+equal shares. The classical value $`m = 2`$ works well when the data
+have few independent directions of variation. When many independent
+variables are measured, distances between all pairs of observations
+become almost equal, and with $`m = 2`$ the prototypes can be drawn
+towards the centre of the cloud. Redundant or strongly correlated
+variables add little *effective* dimension and do not do this. Since
+version 0.6.0 the default `m = "adaptive"` measures that effective
+dimension and lowers $`m`$ below 2 only when needed (it returns exactly
+2 when that dimension is at most 4, and it can stay at 2 above that); in
+small samples it limits how far $`m`$ can fall, so that chance clumps of
+points are not mistaken for groups. It is a design rule, not a universal
+guarantee. Use `m = 2` explicitly to reproduce earlier analyses.
+
+``` r
+
+adaptive_curve$settings$m
+#> [1] 2
+amd_curve$settings$m_mode
+#> [1] "adaptive"
+```
+
+## Showing configurations together with the curve
+
+[`plot_amd_configurations()`](https://mmendoza1967.github.io/AMDconfigurations/reference/plot_amd_configurations.md)
+always draws three synchronised panels for one explicit `c`: the AMD
+curve, the plane of the two axes that best separate the prototypes (a
+*map*: levels are kept) and the disc of directions (a *compass*: size is
+ignored and only the direction of each response is shown). Groups that
+differ mainly in magnitude overlap on the disc, which is why the three
+panels are never offered separately.
+
+``` r
+
+geometry <- plot_amd_configurations(amd_curve, X, c = 3)
+```
+
+![](AMDconfigurations_files/figure-html/configurations-plot-1.png)
+
+``` r
+
+round(geometry$between_prototype_energy_pct, 1)
+#> [1] 100
+```
+
+## New observations, replication and repeated visits
+
+Observations that were not used to fit a curve can be projected onto the
+frozen prototypes and frozen $`m`$ without refitting and without
+recentring. Because memberships always sum to one, a remote observation
+still receives a membership; the distance to the nearest prototype and
+the `out_of_coverage` flag reveal it.
+
+``` r
+
+set.seed(11)
+X_new <- rbind(
+  matrix(rnorm(30, mean = 0, sd = 0.7), ncol = 3),
+  matrix(rnorm(30, mean = 8, sd = 0.7), ncol = 3)
+)
+projection <- project_configurations(X_new, amd_curve, c = 3, ref_data = X)
+table(projection$cluster)
+#> 
+#>  1  2 
+#> 10 10
+sum(projection$out_of_coverage)
+#> [1] 0
+
+comparison <- compare_configuration_replication(
+  X_new, amd_curve, c = 3, its = 5, ref_data = X
+)
+c(ari = comparison$ari, worst_jaccard = comparison$worst_jaccard)
+#>           ari worst_jaccard 
+#>     0.7757167     0.0000000
+```
+
+`ref_data` must keep the original values and row order of the
+observations used to fit the curve (this is checked against the stored
+fit). The shifts of prototypes and of hard-class means reported by
+[`compare_configuration_replication()`](https://mmendoza1967.github.io/AMDconfigurations/reference/compare_configuration_replication.md)
+are descriptive summaries: none of them separates population drift from
+sampling variation or from the dependence of $`m^\star`$ on the sample
+size.
+
+For two visits to the same individuals,
+[`test_paired_persistence_centered()`](https://mmendoza1967.github.io/AMDconfigurations/reference/test_paired_persistence_centered.md)
+removes the displacement shared by each block (for example a
+month-by-cohort cell) and tests, with within-block permutations, whether
+individuals keep their position relative to the block.
+
+``` r
+
+set.seed(12)
+individual <- matrix(rnorm(40 * 3), ncol = 3)
+visit1 <- individual + matrix(rnorm(120, sd = 0.5), ncol = 3)
+visit2 <- individual + 2 + matrix(rnorm(120, sd = 0.5), ncol = 3)
+test_paired_persistence_centered(visit1, visit2, n_perm = 99L)
+#> Centred paired persistence (within-block permutation test)
+#>   Individuals evaluated: 40 in 1 block(s); excluded singletons: 0
+#>   Centred persistence index: 0.764   one-sided p = 0.0100 (99 permutations)
+#>   Mean squared displacement: raw 13.6, centred 1.396 (common block shift 12.2)
 ```
 
 ## Optional model-assisted interpretation
@@ -303,7 +418,7 @@ manifest[c("r_version", "amdconfigurations_version", "e1071_version", "rng_kind"
 #> [1] "R version 4.6.2 (2026-10-29)"
 #> 
 #> $amdconfigurations_version
-#> [1] "0.5.0"
+#> [1] "0.6.0"
 #> 
 #> $e1071_version
 #> [1] "1.7.17"
