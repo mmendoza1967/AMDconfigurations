@@ -32,8 +32,12 @@
 #' @param iter_max Positive integer maximum number of fuzzy c-means iterations
 #'   in independent fitting mode (default: 100). Ignored when extracting from
 #'   an AMD curve.
-#' @param m Fuzziness parameter greater than one in independent fitting mode
-#'   (default: 2). Ignored when extracting from an AMD curve.
+#' @param m Fuzziness parameter in independent fitting mode: `"adaptive"`
+#'   (default since 0.6.0; spectral-adaptive Design Rule 1 evaluated by
+#'   [compute_adaptive_fuzzifier()], at least 5 complete rows) or one finite
+#'   number greater than one (for example `m = 2` to reproduce earlier
+#'   analyses). See [compute_amd_curve()] for a plain-language explanation.
+#'   Ignored when extracting from an AMD curve.
 #' @param scale_data Logical; standardize variables before independent fitting.
 #'   Ignored when extracting from an AMD curve.
 #' @param verbose Logical; print progress information in independent fitting
@@ -84,7 +88,7 @@ assign_configurations <- function(data,
                                   c,
                                   its = 50,
                                   iter_max = 100,
-                                  m = 2,
+                                  m = "adaptive",
                                   scale_data = FALSE,
                                   verbose = TRUE,
                                   seeds = NULL) {
@@ -158,6 +162,7 @@ assign_configurations <- function(data,
       complete_rows = data$complete_rows,
       omitted_rows = data$omitted_rows,
       manifest_id = data$manifest_id,
+      center_diagnostics = .amd_compute_center_diagnostics(fit$centers, fit$objective),
       settings = data$settings
     )
 
@@ -193,8 +198,16 @@ assign_configurations <- function(data,
   if (any(!is.finite(X))) {
     stop("data contains non-finite values.", call. = FALSE)
   }
-  if (length(m) != 1L || !is.finite(m) || m <= 1) {
-    stop("m must be one finite number greater than one.", call. = FALSE)
+  is_adaptive_m <- is.character(m) && length(m) == 1L && identical(m, "adaptive")
+  if (!is_adaptive_m &&
+      (length(m) != 1L || !is.numeric(m) || !is.finite(m) || m <= 1)) {
+    stop('m must be one finite number greater than one, or "adaptive".',
+         call. = FALSE)
+  }
+  if (is_adaptive_m && nrow(X) < 5L) {
+    stop('m = "adaptive" requires at least 5 complete rows for the fourth-order ',
+         'spectral bulk estimator; supply a numeric m > 1 (for example m = 2) ',
+         'for 3 <= nrow(data) < 5.', call. = FALSE)
   }
   if (length(scale_data) != 1L || is.na(scale_data) || !is.logical(scale_data)) {
     stop("scale_data must be TRUE or FALSE.", call. = FALSE)
@@ -238,6 +251,12 @@ assign_configurations <- function(data,
   ))
 
   manifest_id <- amd_reproducibility_manifest()$manifest_id
+
+  adaptive_spectrum <- NULL
+  if (is_adaptive_m) {
+    adaptive_spectrum <- compute_adaptive_fuzzifier(X, seed = seeds[[1L]])
+    m <- adaptive_spectrum$m_star
+  }
 
   if (verbose) {
     cat("Assigning configurations with c =", c, "\n")
@@ -324,6 +343,9 @@ assign_configurations <- function(data,
     complete_rows = complete_rows,
     omitted_rows = omitted_rows,
     manifest_id = manifest_id,
+    center_diagnostics = .amd_compute_center_diagnostics(
+      selected_fit$centers, objectives[[selected_start]]
+    ),
     settings = list(
       candidate_c = c,
       starts = its,
@@ -340,6 +362,10 @@ assign_configurations <- function(data,
       seed_input_format = seed_input_format
     )
   )
+  if (is_adaptive_m) {
+    out$settings$m_mode <- "adaptive"
+    out$settings$adaptive_spectrum <- adaptive_spectrum
+  }
 
   class(out) <- "amd_assignment"
   out

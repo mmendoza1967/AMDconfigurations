@@ -20,6 +20,25 @@
   .with_preserved_seed(as.integer(seed), expr)
 }
 
+# Evaluate `expr` and guarantee on exit that the caller's .Random.seed is
+# restored bit for bit, or removed again if it did not exist before. Used as a
+# belt-and-braces guard in every exported function that draws random numbers
+# internally and documents that it never alters the user's RNG stream.
+.preserve_caller_rng <- function(expr) {
+  had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  if (had_seed) {
+    old_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  }
+  on.exit({
+    if (had_seed) {
+      assign(".Random.seed", old_seed, envir = .GlobalEnv)
+    } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+      rm(".Random.seed", envir = .GlobalEnv)
+    }
+  }, add = TRUE)
+  force(expr)
+}
+
 .validate_amd_seeds <- function(seeds, required) {
   if (!is.numeric(seeds) ||
       length(seeds) < required ||

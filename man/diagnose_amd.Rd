@@ -20,7 +20,12 @@ An object of class \code{amd_diagnostics} with:
 \describe{
 \item{candidates}{One row per evaluated \code{c}, describing curve neighbours,
 winning memberships, normalised membership entropy, top-two gaps and
-hard and soft group-size balance. Boundary local maxima are \code{NA}, since
+hard and soft group-size balance. Since 0.6.0 it also reports
+prototype-separation guards (\code{min_center_distance},
+\code{median_center_distance}, \code{min_to_median_center_ratio} and the
+descriptive flag \code{near_duplicate_centers}) that reveal a fuzzy c-means
+solution with two prototypes almost on top of each other; they are \code{NA}
+when centers are not stored. Boundary local maxima are \code{NA}, since
 one neighbour is missing. A local maximum here means strictly greater
 than both evaluated neighbours; plateaus are not classified as peaks.}
 \item{groups}{One row per membership column at each \code{c}. Hard sizes use

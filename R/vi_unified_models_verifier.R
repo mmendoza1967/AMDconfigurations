@@ -558,7 +558,7 @@
 
 .vi_init_nb <- function(Y, offset, k, d, pivots, free_mask, init_kind, seed_val) {
   n <- nrow(Y); p <- ncol(Y)
-  exp_off <- pmax(exp(offset), 1e-12)
+  exp_off <- exp(offset)
   Y_norm <- Y / exp_off
 
   labels <- if (k == 1L) {
@@ -1913,15 +1913,34 @@
   vr / (max(as.double(length(ev$columns)), 4.0)^0.35)
 }
 
-.vi_paired_contrast <- function(scores_mix, scores_null, alpha_one_sided = 0.05) {
+.vi_paired_contrast <- function(scores_mix, scores_null, alpha_one_sided = 0.05, block_vec = NULL) {
   df <- as.double(scores_mix) - as.double(scores_null)
-  n <- length(df)
-  mn <- mean(df)
-  sd_v <- if (n > 1L) stats::sd(df) else 0.0
-  se <- sd_v / sqrt(max(as.double(n), 1.0))
-  crit <- stats::qt(1.0 - alpha_one_sided, df = max(n - 1L, 1L))
+  if (is.null(block_vec)) {
+    n <- length(df)
+    mn <- mean(df)
+    sd_v <- if (n > 1L) stats::sd(df) else 0.0
+    se <- sd_v / sqrt(max(as.double(n), 1.0))
+    crit <- stats::qt(1.0 - alpha_one_sided, df = max(n - 1L, 1L))
+    lower <- mn - crit * se
+    return(list(mean = mn, se = se, lower = lower, alpha = alpha_one_sided, passed = isTRUE(lower > 0.0)))
+  }
+  # Block-aware contrast: rows of the same block are not independent replicates,
+  # so the paired differences are averaged within each block and the t interval
+  # uses the number of blocks (degrees of freedom = blocks - 1).
+  b <- as.character(block_vec)
+  ub <- unique(b)
+  df_blk <- vapply(ub, function(bk) mean(df[b == bk]), numeric(1L))
+  n_u <- length(df_blk)
+  mn <- mean(df_blk)
+  sd_v <- if (n_u > 1L) stats::sd(df_blk) else 0.0
+  se <- sd_v / sqrt(max(as.double(n_u), 1.0))
+  crit <- stats::qt(1.0 - alpha_one_sided, df = max(n_u - 1L, 1L))
   lower <- mn - crit * se
-  list(mean = mn, se = se, lower = lower, alpha = alpha_one_sided, passed = isTRUE(lower > 0.0))
+  row_se <- if (length(df) > 1L) stats::sd(df) / sqrt(as.double(length(df))) else 0.0
+  row_lower <- mean(df) - stats::qt(1.0 - alpha_one_sided, df = max(length(df) - 1L, 1L)) * row_se
+  list(mean = mn, se = se, lower = lower, alpha = alpha_one_sided, passed = isTRUE(lower > 0.0),
+       n_units = n_u, df = max(n_u - 1L, 1L), row_mean = mean(df), row_lower_ignoring_blocks = row_lower,
+       block_scores = df_blk)
 }
 
 .vi_pick_min_bic <- function(cands) {
@@ -1935,7 +1954,7 @@
 
 .vi_evaluate_count_support <- function(case_id, tag, columns, counts_all, offset_all,
                                        idx_D, idx_V, include_tier2 = FALSE, seed_offset = 0L,
-                                       row_compatible = NULL) {
+                                       row_compatible = NULL, block_V = NULL) {
   columns <- as.integer(columns)
   comp_ok <- attr(offset_all, "comp_compatible")
   if ((!is.null(row_compatible) && any(!row_compatible[idx_V])) ||
@@ -2037,7 +2056,7 @@
     null_V_scores[[key]] <- pr_n$scores
     factor_null_list[[length(factor_null_list) + 1L]] <- mn
     v_numerical <- v_numerical && isTRUE(mn$converged && mn$precision_passed && pr_n$check$passed)
-    c_res <- .vi_paired_contrast(mix_V_scores, pr_n$scores, 0.05)
+    c_res <- .vi_paired_contrast(mix_V_scores, pr_n$scores, 0.05, block_vec = block_V)
     v_contrasts[[key]] <- c_res
     if (!c_res$passed) {
       return(list(
@@ -2061,12 +2080,13 @@
     V_ranking = min(lowers)
   )
   if (include_tier2) {
-    return(.vi_upgrade_count_tier2(case_id, ev_rec, counts_all, offset_all, idx_D, idx_V, seed_offset = seed_offset))
+    return(.vi_upgrade_count_tier2(case_id, ev_rec, counts_all, offset_all, idx_D, idx_V, seed_offset = seed_offset, block_V = block_V))
   }
   ev_rec
 }
 
-.vi_upgrade_count_tier2 <- function(case_id, ev_rec, counts_all, offset_all, idx_D, idx_V, seed_offset = 0L) {
+.vi_upgrade_count_tier2 <- function(case_id, ev_rec, counts_all, offset_all, idx_D, idx_V, seed_offset = 0L,
+                                    block_V = NULL) {
   if (!isTRUE(ev_rec$V_tier1_eligible)) return(ev_rec)
   columns <- ev_rec$columns; tag <- ev_rec$tag
   Y_D <- counts_all[idx_D, columns, drop = FALSE]
@@ -2090,7 +2110,7 @@
     null_models[[key]] <- m3; null_V_scores[[key]] <- pr3$scores
     factor_null_list[[length(factor_null_list) + 1L]] <- m3
     v_numerical <- v_numerical && isTRUE(m3$converged && m3$precision_passed && pr3$check$passed)
-    c3 <- .vi_paired_contrast(mix_V_scores, pr3$scores, 0.05)
+    c3 <- .vi_paired_contrast(mix_V_scores, pr3$scores, 0.05, block_vec = block_V)
     v_contrasts[[key]] <- c3
     if (!c3$passed) {
       ev_rec$status <- "REJECTED_BY_NULL_D3"
@@ -2106,7 +2126,7 @@
     prc <- .vi_predict_curved_nb(Y_V, off_V, mc)
     null_models[[item$nm]] <- mc; null_V_scores[[item$nm]] <- prc$scores
     v_numerical <- v_numerical && isTRUE(mc$converged && mc$precision_passed && prc$check$passed)
-    c_res <- .vi_paired_contrast(mix_V_scores, prc$scores, 0.05)
+    c_res <- .vi_paired_contrast(mix_V_scores, prc$scores, 0.05, block_vec = block_V)
     v_contrasts[[item$nm]] <- c_res
     if (!c_res$passed) {
       ev_rec$status <- paste0("REJECTED_BY_", toupper(item$nm))
@@ -2122,7 +2142,7 @@
     prc2 <- .vi_predict_curved2d_nb(Y_V, off_V, mc2)
     null_models[["curved2d_gauss"]] <- mc2; null_V_scores[["curved2d_gauss"]] <- prc2$scores
     v_numerical <- v_numerical && isTRUE(mc2$converged && mc2$precision_passed && prc2$check$passed)
-    c_res2 <- .vi_paired_contrast(mix_V_scores, prc2$scores, 0.05)
+    c_res2 <- .vi_paired_contrast(mix_V_scores, prc2$scores, 0.05, block_vec = block_V)
     v_contrasts[["curved2d_gauss"]] <- c_res2
     if (!c_res2$passed) {
       ev_rec$status <- "REJECTED_BY_CURVED2D_GAUSS"
@@ -2147,7 +2167,7 @@
 
 .vi_evaluate_continuous_support <- function(case_id, tag, columns, X_all, idx_D, idx_V,
                                             include_tier2 = FALSE, seed_offset = 0L,
-                                            max_iter_mvt = 240L) {
+                                            max_iter_mvt = 240L, block_V = NULL) {
   columns <- as.integer(columns)
   X_D_raw <- X_all[idx_D, columns, drop = FALSE]
   X_V_raw <- X_all[idx_V, columns, drop = FALSE]
@@ -2245,7 +2265,7 @@
     v_numerical <- v_numerical && isTRUE(mn$converged && mn$precision_passed)
     sv <- .vi_predict_mvt_factor_mixture(Z_V, mn)$scores
     null_models[[key]] <- mn; null_V_scores[[key]] <- sv
-    c_res <- .vi_paired_contrast(mix_V_scores, sv, 0.05)
+    c_res <- .vi_paired_contrast(mix_V_scores, sv, 0.05, block_vec = block_V)
     v_contrasts[[key]] <- c_res
     if (!c_res$passed) {
       return(list(
@@ -2269,12 +2289,13 @@
     V_contrasts = v_contrasts, V_ranking = min(lowers)
   )
   if (include_tier2) {
-    return(.vi_upgrade_continuous_tier2(case_id, ev_rec, X_all, idx_D, idx_V, seed_offset = seed_offset, max_iter_mvt = max_iter_mvt))
+    return(.vi_upgrade_continuous_tier2(case_id, ev_rec, X_all, idx_D, idx_V, seed_offset = seed_offset, max_iter_mvt = max_iter_mvt, block_V = block_V))
   }
   ev_rec
 }
 
-.vi_upgrade_continuous_tier2 <- function(case_id, ev_rec, X_all, idx_D, idx_V, seed_offset = 0L, max_iter_mvt = 240L) {
+.vi_upgrade_continuous_tier2 <- function(case_id, ev_rec, X_all, idx_D, idx_V, seed_offset = 0L, max_iter_mvt = 240L,
+                                         block_V = NULL) {
   if (!isTRUE(ev_rec$V_tier1_eligible)) return(ev_rec)
   columns <- ev_rec$columns; tag <- ev_rec$tag
   Z_D <- sweep(sweep(X_all[idx_D, columns, drop = FALSE], 2L, ev_rec$mu_D, "-"), 2L, ev_rec$sd_D, "/")
@@ -2298,7 +2319,7 @@
     v_numerical <- v_numerical && isTRUE(m3$converged && m3$precision_passed)
     sv3 <- .vi_predict_mvt_factor_mixture(Z_V, m3)$scores
     null_models[[key]] <- m3; null_V_scores[[key]] <- sv3
-    c3 <- .vi_paired_contrast(mix_V_scores, sv3, 0.05)
+    c3 <- .vi_paired_contrast(mix_V_scores, sv3, 0.05, block_vec = block_V)
     v_contrasts[[key]] <- c3
     if (!c3$passed) {
       ev_rec$status <- "REJECTED_BY_MVT_NULL_D3"; ev_rec$null_models <- null_models
@@ -2319,7 +2340,7 @@
       v_numerical <- v_numerical && isTRUE(ms$converged && ms$precision_passed)
       svs <- .vi_predict_skew_t_factor(Z_V, ms)
       null_models[[key]] <- ms; null_V_scores[[key]] <- svs
-      c_res <- .vi_paired_contrast(mix_V_scores, svs, 0.05)
+      c_res <- .vi_paired_contrast(mix_V_scores, svs, 0.05, block_vec = block_V)
       v_contrasts[[key]] <- c_res
       if (!c_res$passed) {
         ev_rec$status <- paste0("REJECTED_BY_", toupper(key)); ev_rec$null_models <- null_models
@@ -2336,7 +2357,7 @@
     prc <- .vi_predict_curved_t(Z_V, mc)
     null_models[[item$nm]] <- mc; null_V_scores[[item$nm]] <- prc$scores
     v_numerical <- v_numerical && isTRUE(mc$converged && mc$precision_passed && prc$check$passed)
-    c_res <- .vi_paired_contrast(mix_V_scores, prc$scores, 0.05)
+    c_res <- .vi_paired_contrast(mix_V_scores, prc$scores, 0.05, block_vec = block_V)
     v_contrasts[[item$nm]] <- c_res
     if (!c_res$passed) {
       ev_rec$status <- paste0("REJECTED_BY_", toupper(item$nm)); ev_rec$null_models <- null_models
@@ -2418,7 +2439,8 @@
 }
 
 .vi_confirm_on_E <- function(case_id, regime, cand, meas_all, X_all, counts_all, offset_all,
-                             idx_D, idx_V, idx_E, alpha_E = 0.05, seed_offset = 0L) {
+                             idx_D, idx_V, idx_E, alpha_E = 0.05, seed_offset = 0L,
+                             block_E = NULL, verify_linear_amd = FALSE) {
   cols <- cand$columns
   n_D <- length(idx_D); n_E <- length(idx_E)
   idx_DV <- c(idx_D, idx_V)
@@ -2529,23 +2551,116 @@
   e_counts <- tabulate(max.col(resp_E, ties.method = "first"), nbins = k_sel)
   min_E_cluster <- max(6L, as.integer(floor(0.035 * n_E)))
   e_support <- isTRUE(min_w >= 0.045 && min(e_counts) >= min_E_cluster)
-  e_contrasts <- lapply(null_E, function(se) .vi_paired_contrast(mix_E, se, alpha_E))
+  e_contrasts <- lapply(null_E, function(se) .vi_paired_contrast(mix_E, se, alpha_E, block_vec = block_E))
   failed_nulls <- names(e_contrasts)[!vapply(e_contrasts, `[[`, logical(1L), "passed")]
+  e_linear <- NULL
+  if (isTRUE(verify_linear_amd)) {
+    X_E_lin <- if (identical(regime, "count")) {
+      counts_all[idx_E, cols, drop = FALSE] / exp(as.double(off_eval_all)[idx_E])
+    } else {
+      X_all[idx_E, cols, drop = FALSE]
+    }
+    e_linear <- .vi_linear_amd_check(case_id, cand$tag, X_E_lin, seed_offset)
+    if (!isTRUE(e_linear$numerical)) {
+      numerical <- FALSE
+      failed_nulls <- c(failed_nulls, "LINEAR_EUCLIDEAN_AMD_NUMERICALLY_UNRESOLVED_ON_E")
+    } else if (!isTRUE(e_linear$passed)) {
+      failed_nulls <- c(failed_nulls, "LINEAR_EUCLIDEAN_AMD_NOT_SUPPORTED_ON_E")
+    }
+  }
   confirmed <- isTRUE(numerical && e_support && e_zero$passed && length(failed_nulls) == 0L)
 
-  list(
+  res <- list(
     confirmed = confirmed, numerical = numerical, E_support = e_support,
     E_cluster_counts = e_counts, E_zero = e_zero, E_contrasts = e_contrasts,
     failed_nulls_E = failed_nulls, alpha_E = alpha_E,
     exposure_source = exp_src, offset_eval_all = as.double(off_eval_all)
   )
+  if (!is.null(e_linear)) res$E_linear_amd <- e_linear
+  if (!is.null(block_E)) {
+    res$block_aggregation_E <- list(
+      n_blocks_E = length(unique(as.character(block_E))),
+      per_row_scores_E = list(mixture = as.double(mix_E),
+                              nulls = lapply(null_E, as.double)),
+      per_block_difference_E = lapply(e_contrasts, function(x) x$block_scores)
+    )
+  }
+  res
+}
+
+# Optional held-out check in the geometry that Euclidean AMD will use (linear
+# scale, no logarithm and no per-column standardisation): the selected block must
+# show AMD above its bulk (Gaussian) reference on the held-out rows alone.
+.vi_linear_amd_check <- function(case_id, tag, X_E_lin, seed_offset = 0L) {
+  n_E <- nrow(X_E_lin)
+  c_max <- min(6L, max(2L, n_E %/% 5L))
+  seed <- .vi_deterministic_seed(paste(case_id, tag, "E_lin_amd", sep = ":"), seed_offset)
+  tryCatch({
+    crv <- .amd_v43_compute_curve_core(
+      X_E_lin,
+      cfg = list(c_min = 2L, c_max = c_max, n_starts_main = 6L,
+                 n_starts_null = 4L, n_null_draws = 7L),
+      seed = seed
+    )
+    ex <- vapply(crv$c_values, function(cv) crv$per_c[[cv]]$amd_bulk_excess, numeric(1L))
+    if (!is.finite(crv$spectrum$m_star) || length(ex) == 0L || any(!is.finite(ex))) {
+      stop("non-finite linear AMD quantities")
+    }
+    k <- which.max(ex)
+    ok <- isTRUE(max(ex) > 0.0)
+    list(status = if (ok) "PASSED" else "INSUFFICIENT_EXCESS",
+         passed = ok, numerical = TRUE,
+         m_star_E = crv$spectrum$m_star, d_bulk_E = crv$spectrum$d_bulk,
+         max_amd_bulk_excess_E = max(ex), c_peak_bulk_excess_E = crv$c_values[[k]],
+         note = "permissive exploratory screen: maximum bulk-null AMD excess on E above zero")
+  }, error = function(e) {
+    list(status = "NUMERICALLY_UNRESOLVED", passed = FALSE, numerical = FALSE,
+         m_star_E = NA_real_, d_bulk_E = NA_real_,
+         max_amd_bulk_excess_E = NA_real_, c_peak_bulk_excess_E = NA_integer_,
+         note = paste0("linear AMD check could not be evaluated: ", conditionMessage(e)))
+  })
+}
+
+# Allocate whole blocks (families, individuals with repeated measures, batches)
+# to D, V and E so that no block contributes to more than one split.
+.vi_block_split <- function(block_id, fractions, split_seed = NULL) {
+  b <- as.character(block_id)
+  ub <- unique(b)
+  B <- length(ub)
+  if (B < 15L) {
+    stop("block_id must define at least 15 distinct blocks so that D, V and E can each hold whole blocks; ",
+         "the supplied vector has ", B, ".", call. = FALSE)
+  }
+  ord <- if (is.null(split_seed)) seq_len(B) else .amd_with_seed(as.integer(split_seed), sample.int(B))
+  ub <- ub[ord]
+  sizes <- as.integer(table(factor(b, levels = ub)))
+  n <- length(b)
+  bound1 <- n * fractions[[1L]]
+  bound2 <- n * (fractions[[1L]] + fractions[[2L]])
+  assign <- integer(B)
+  cum <- 0
+  for (i in seq_len(B)) {
+    mid <- cum + sizes[[i]] / 2
+    assign[[i]] <- if (mid <= bound1) 1L else if (mid <= bound2) 2L else 3L
+    cum <- cum + sizes[[i]]
+  }
+  n_blocks <- tabulate(assign, nbins = 3L)
+  idx <- lapply(1:3, function(k) which(b %in% ub[assign == k]))
+  rows <- vapply(idx, length, integer(1L))
+  if (any(n_blocks < c(6L, 4L, 4L)) || any(rows < c(36L, 18L, 18L))) {
+    stop("block_id cannot be split into D/V/E with at least 6/4/4 whole blocks and 36/18/18 rows ",
+         "(obtained ", paste(n_blocks, collapse = "/"), " blocks and ", paste(rows, collapse = "/"),
+         " rows). Supply more blocks or a split_seed that balances block sizes.", call. = FALSE)
+  }
+  list(idx_D = idx[[1L]], idx_V = idx[[2L]], idx_E = idx[[3L]],
+       blocks_D = ub[assign == 1L], blocks_V = ub[assign == 2L], blocks_E = ub[assign == 3L])
 }
 
 #' Identify and Non-Circularly Verify Modal-Informative Variables (VI-UNIFIED-2.1.0)
 #'
 #' Performs strictly non-circular three-way sample-split discovery, validation,
 #' and held-out confirmation (`D -> V -> E`) of variable subsets departing from
-#' an explicit six-model unimodal factor and curved-manifold null envelope, in
+#' an explicit unimodal factor and curved-manifold null envelope (see Details), in
 #' either the discrete/compositional count regime (Negative-Binomial log-linear
 #' factor mixtures and 1D/2D curved manifolds with complement cell-exposure
 #' offsets \eqn{o_i}) or the continuous regime (Woodbury Multivariate
@@ -2578,12 +2693,89 @@
 #'   (default `6L`).
 #' @param seed Optional integer offset added to deterministic sub-model seeds
 #'   (`0L` by default).
+#' @param block_id Optional vector of length `nrow(data)` identifying blocks of
+#'   non-independent rows (genetic family, individual with repeated measures,
+#'   batch, plate). When supplied, `D`, `V` and `E` are built from whole blocks
+#'   (no block contributes to two splits; at least 15 blocks are required, with
+#'   at least 6/4/4 blocks and 36/18/18 rows in `D`/`V`/`E`), `split_sizes`
+#'   acts as target proportions, and the paired contrasts in `V` and `E` average
+#'   the score differences within each block and use blocks - 1 degrees of
+#'   freedom. Per-row and per-block scores of `E` are stored in
+#'   `$audit$E_confirmations[[k]]$E_result$block_aggregation_E`. Supply
+#'   `split_seed` if rows are ordered by block. `NULL` (default) keeps the
+#'   row-level behaviour of earlier versions.
+#' @param discovery_scale `"stabilized"` (default, as in `VI-UNIFIED-2.1.0`)
+#'   searches candidate blocks in `D` on stabilised views (logarithm and column
+#'   standardisation in the count regime; robust/rank views in the continuous
+#'   regime). `"linear"` searches in the linear scale that Euclidean AMD will
+#'   use, without logarithms or per-column standardisation, with an additional
+#'   view in which leading unimodal axes (megafactors) are deflated. The
+#'   generative verification on `V` and `E` is unchanged.
+#' @param verify_linear_amd Logical, default `FALSE`. If `TRUE`, the selected
+#'   block must in addition show AMD above its bulk Gaussian reference, in
+#'   linear scale with the spectral-adaptive `m*`, on the held-out rows of `E`
+#'   alone (a permissive diagnostic gate: maximum bulk-null AMD excess above
+#'   zero). The result is stored in `E_linear_amd`.
+#'
+#' @details
+#' **Exposure offsets (count regime).** During candidate discovery in `D` and
+#' validation in `V`, complement-exposure offsets are anchored strictly on `D`.
+#' Before the single confirmation on `E`, the sealed model is refitted on the
+#' union `D` + `V` with offsets recomputed on `D` + `V` (falling back to the
+#' `D`-anchored offsets if that refit is not usable). A user-supplied `exposure`
+#' anchor mean is computed exclusively on `D` (or on `D` + `V` for the refit)
+#' and never includes rows of `E`, whatever the units; representability checks
+#' (`|offset| <= 300` natural-log units and finite `counts / exposure` rates)
+#' verify all rows to be processed, so an extreme `E` exposure exceeding 300
+#' natural-log units from the `D` + `V` anchor triggers fallback to the
+#' `D`-anchored offsets.
+#' Internal pruning on `D` partitions whole blocks (balanced by block size) when
+#' `block_id` is given and keeps the unpruned block rather than splitting a block
+#' if two whole-block folds of at least four rows cannot be formed.
+#' `$X_selected_amd` uses the offsets of the evaluation that confirmed the
+#' block. `$X_selected_linear` equals the selected counts divided by the user's
+#' `exposure` when one is supplied, and the counts divided by the confirmed
+#' (geometric-mean normalised) complement exposure otherwise; it is ready for
+#' `compute_amd_curve(..., m = "adaptive", scale_data = FALSE)`.
+#'
+#' **Null envelope.** Depending on the regime and on the number of variables
+#' (at least four for the larger families), the search compares the mixture
+#' with up to seven (count) or eight (continuous) unimodal specifications:
+#' factor models of dimension 0 to 3, one-dimensional curved manifolds with and
+#' without an arc prior, a two-dimensional curved manifold (counts) and, for
+#' continuous data, skew-t factor warps. Confirmation certifies departure from
+#' *those* specifications at the stated numerical adequacy and under the
+#' assumptions of the paired contrasts; it is not a certificate against every
+#' possible unimodal model.
+#'
+#' **Independent units.** Rows of the same individual, family or batch are not
+#' independent. With `block_id`, blocks are the independent units: the minimum is
+#' 15 blocks (6/4/4 in `D`/`V`/`E`), so a study with, say, six repeatedly sampled
+#' trees has six independent units and cannot be analysed with this function.
+#' The contrast with few blocks (four or five in `V` or `E`) has very low power
+#' and relies on a t approximation for block means. Internal steps that fit and
+#' score on `D` use whole blocks for their two folds when `block_id` is given.
+#'
+#' **Linear mode and linear check.** `discovery_scale = "linear"` keeps the
+#' linear geometry in the search of candidate blocks and in the internal pruning
+#' on `D` (no logarithm, no per-column standardisation; one global scale), and the
+#' full unpruned block is always among the proposals evaluated on `V`. The
+#' generative verification on `V` and `E` is the same as in the default mode.
+#' `verify_linear_amd` is a permissive exploratory screen (maximum AMD excess over
+#' a bulk Gaussian reference above zero), not a calibrated test; if it cannot be
+#' evaluated numerically, `numerically_resolved` becomes `FALSE`.
 #'
 #' @return An S3 object of class `"amd_vi_verification"` containing `status`,
 #'   `signal_supported`, `regime`, `variable_exposure`, `selected_indices`
 #'   (1-based), `selected_names`, `secondary_scale_separated_indices`,
-#'   `X_selected`, `X_selected_amd` (exposure-stabilized with `D`-anchored
-#'   offsets when `regime == "count"`), `split_indices`, `numerically_resolved`,
+#'   `X_selected`, `X_selected_amd` (exposure-stabilized, when
+#'   `regime == "count"`, with the confirmed offsets: anchored on `D` + `V` when
+#'   the sealed refit supplies the confirmation, or on `D` if the `D`-only
+#'   fallback is used), `X_selected_linear` (counts divided by
+#'   the user's exposure, or by the confirmed complement exposure when none was
+#'   supplied; the raw selected columns in the continuous regime; `NULL` without
+#'   confirmation), `split_indices`,
+#'   `numerically_resolved`,
 #'   `estimand_boundaries`, and `audit`.
 #' @examples
 #' set.seed(123)
@@ -2606,9 +2798,17 @@ identify_vi_amd <- function(data,
                             split_sizes = NULL,
                             split_seed = NULL,
                             max_directions = 6L,
-                            seed = 0L) {
+                            seed = 0L,
+                            block_id = NULL,
+                            discovery_scale = c("stabilized", "linear"),
+                            verify_linear_amd = FALSE) {
+  .preserve_caller_rng({
   t0 <- proc.time()[["elapsed"]]
   regime_arg <- match.arg(regime)
+  discovery_scale <- match.arg(discovery_scale)
+  if (length(verify_linear_amd) != 1L || is.na(verify_linear_amd) || !is.logical(verify_linear_amd)) {
+    stop("verify_linear_amd must be TRUE or FALSE.", call. = FALSE)
+  }
   force_reg <- if (identical(regime_arg, "auto")) NULL else regime_arg
 
   if (!is.matrix(data) && !is.data.frame(data)) {
@@ -2640,14 +2840,38 @@ identify_vi_amd <- function(data,
     n_D <- split_sizes[[1L]]; n_V <- split_sizes[[2L]]; n_E <- split_sizes[[3L]]
   }
 
-  perm <- if (is.null(split_seed)) {
-    seq_len(n)
+  use_blocks <- !is.null(block_id)
+  block_V <- NULL
+  block_E <- NULL
+  block_split <- NULL
+  if (use_blocks) {
+    if (length(block_id) != n || anyNA(block_id)) {
+      stop("block_id must have one non-missing entry per row of data.", call. = FALSE)
+    }
+    tot_split <- as.double(n_D + n_V + n_E)
+    bs <- .vi_block_split(block_id, c(n_D, n_V, n_E) / tot_split, split_seed)
+    idx_D <- bs$idx_D
+    idx_V <- bs$idx_V
+    idx_E <- bs$idx_E
+    b_chr <- as.character(block_id)
+    block_V <- b_chr[idx_V]
+    block_E <- b_chr[idx_E]
+    block_split <- list(
+      n_blocks = length(unique(b_chr)),
+      n_blocks_D = length(bs$blocks_D), n_blocks_V = length(bs$blocks_V),
+      n_blocks_E = length(bs$blocks_E),
+      blocks_D = bs$blocks_D, blocks_V = bs$blocks_V, blocks_E = bs$blocks_E
+    )
   } else {
-    .amd_with_seed(as.integer(split_seed), sample.int(n))
+    perm <- if (is.null(split_seed)) {
+      seq_len(n)
+    } else {
+      .amd_with_seed(as.integer(split_seed), sample.int(n))
+    }
+    idx_D <- perm[seq_len(n_D)]
+    idx_V <- perm[(n_D + 1L):(n_D + n_V)]
+    idx_E <- perm[(n_D + n_V + 1L):(n_D + n_V + n_E)]
   }
-  idx_D <- perm[seq_len(n_D)]
-  idx_V <- perm[(n_D + 1L):(n_D + n_V)]
-  idx_E <- perm[(n_D + n_V + 1L):(n_D + n_V + n_E)]
   seed_off <- if (is.null(seed)) 0L else as.integer(seed)
 
   meas_all <- .vi_detect_measurement_regime(X_arr, idx_D, explicit_exposure = exposure, force_regime = force_reg)
@@ -2661,7 +2885,8 @@ identify_vi_amd <- function(data,
     base_offset = meas_all$base_offset[idx_D]
   )
 
-  catalog_D <- .vi_discover_candidate_blocks(X_arr[idx_D, , drop = FALSE], meas_D, max_directions = as.integer(max_directions))
+  catalog_D <- .vi_discover_candidate_blocks(X_arr[idx_D, , drop = FALSE], meas_D, max_directions = as.integer(max_directions),
+                                             discovery_scale = discovery_scale)
   screening_pool <- sort.int(unique(unlist(lapply(catalog_D$blocks, `[[`, "columns"))))
 
   has_vec <- function(lst, v) any(vapply(lst, function(u) identical(as.integer(u), as.integer(v)), logical(1L)))
@@ -2675,21 +2900,29 @@ identify_vi_amd <- function(data,
 
     pruned_props <- if (identical(reg_use, "count")) {
       .vi_prune_count_support_on_D(counts_all[idx_D, b_cols, drop = FALSE], off_b[idx_D], b_cols,
-                                   seed_val = .vi_deterministic_seed(paste(case_id, bid, "prune", sep = ":"), seed_off))
+                                   seed_val = .vi_deterministic_seed(paste(case_id, bid, "prune", sep = ":"), seed_off),
+                                   discovery_scale = discovery_scale,
+                                   block_D = if (use_blocks) b_chr[idx_D] else NULL)
     } else {
       .vi_prune_continuous_support_on_D(X_arr[idx_D, b_cols, drop = FALSE], b_cols,
-                                        seed_val = .vi_deterministic_seed(paste(case_id, bid, "prune", sep = ":"), seed_off))
+                                        seed_val = .vi_deterministic_seed(paste(case_id, bid, "prune", sep = ":"), seed_off),
+                                        discovery_scale = discovery_scale,
+                                        block_D = if (use_blocks) b_chr[idx_D] else NULL)
     }
 
     prop_list <- list()
-    source_props <- if (any(lengths(pruned_props) >= 4L)) pruned_props else b$proposals
+    min_prop_len <- 4L
+    source_props <- if (any(lengths(pruned_props) >= min_prop_len)) pruned_props else b$proposals
     for (pr in source_props) {
       pr_s <- sort.int(unique(as.integer(pr)))
-      if (length(pr_s) >= 4L) {
+      if (length(pr_s) >= min_prop_len) {
         vars_D <- apply(X_arr[idx_D, pr_s, drop = FALSE], 2L, stats::var)
         med_v <- stats::median(vars_D)
         core_s <- pr_s[vars_D <= 12.0 * max(med_v, 1e-30)]
-        if (length(core_s) >= 4L && length(core_s) < length(pr_s) && !has_vec(prop_list, core_s)) {
+        # The variance-trimmed core is a stabilised-scale heuristic; the linear
+        # discovery mode keeps high-amplitude variables in the proposal.
+        if (!identical(discovery_scale, "linear") &&
+            length(core_s) >= min_prop_len && length(core_s) < length(pr_s) && !has_vec(prop_list, core_s)) {
           prop_list[[length(prop_list) + 1L]] <- core_s
         }
         if (!has_vec(prop_list, pr_s)) {
@@ -2706,9 +2939,9 @@ identify_vi_amd <- function(data,
       off_p <- if (identical(reg_use, "count")) .vi_compute_complement_offset(meas_all, cols_p, idx_D) else numeric(n)
       ptag <- paste0(bid, "_p", p_idx - 1L)
       ev <- if (identical(reg_use, "count")) {
-        .vi_evaluate_count_support(case_id, ptag, cols_p, counts_all, off_p, idx_D, idx_V, include_tier2 = FALSE, seed_offset = seed_off, row_compatible = meas_all$row_compatible)
+        .vi_evaluate_count_support(case_id, ptag, cols_p, counts_all, off_p, idx_D, idx_V, include_tier2 = FALSE, seed_offset = seed_off, row_compatible = meas_all$row_compatible, block_V = block_V)
       } else {
-        .vi_evaluate_continuous_support(case_id, ptag, cols_p, X_arr, idx_D, idx_V, include_tier2 = FALSE, seed_offset = seed_off)
+        .vi_evaluate_continuous_support(case_id, ptag, cols_p, X_arr, idx_D, idx_V, include_tier2 = FALSE, seed_offset = seed_off, block_V = block_V)
       }
       ev$offset_all <- off_p
       evals[[p_idx]] <- ev
@@ -2750,9 +2983,9 @@ identify_vi_amd <- function(data,
     for (bi_up in t2_idx) {
       ev_cur <- block_results[[bi_up]]$chosen_eval
       ev_up <- if (identical(reg_use, "count")) {
-        .vi_upgrade_count_tier2(case_id, ev_cur, counts_all, ev_cur$offset_all, idx_D, idx_V, seed_offset = seed_off)
+        .vi_upgrade_count_tier2(case_id, ev_cur, counts_all, ev_cur$offset_all, idx_D, idx_V, seed_offset = seed_off, block_V = block_V)
       } else {
-        .vi_upgrade_continuous_tier2(case_id, ev_cur, X_arr, idx_D, idx_V, seed_offset = seed_off)
+        .vi_upgrade_continuous_tier2(case_id, ev_cur, X_arr, idx_D, idx_V, seed_offset = seed_off, block_V = block_V)
       }
       ev_up$offset_all <- ev_cur$offset_all
       block_results[[bi_up]]$chosen_eval <- ev_up
@@ -2792,9 +3025,9 @@ identify_vi_amd <- function(data,
           if (length(new_cols) < length(cols2)) {
             off_del <- if (identical(reg_use, "count")) .vi_compute_complement_offset(meas_all, new_cols, idx_D) else numeric(n)
             ev_del <- if (identical(reg_use, "count")) {
-              .vi_evaluate_count_support(case_id, "delta_increment", new_cols, counts_all, off_del, idx_D, idx_V, include_tier2 = TRUE, seed_offset = seed_off, row_compatible = meas_all$row_compatible)
+              .vi_evaluate_count_support(case_id, "delta_increment", new_cols, counts_all, off_del, idx_D, idx_V, include_tier2 = TRUE, seed_offset = seed_off, row_compatible = meas_all$row_compatible, block_V = block_V)
             } else {
-              .vi_evaluate_continuous_support(case_id, "delta_increment", new_cols, X_arr, idx_D, idx_V, include_tier2 = TRUE, seed_offset = seed_off)
+              .vi_evaluate_continuous_support(case_id, "delta_increment", new_cols, X_arr, idx_D, idx_V, include_tier2 = TRUE, seed_offset = seed_off, block_V = block_V)
             }
             if (!isTRUE(ev_del$V_eligible)) next
           }
@@ -2802,9 +3035,9 @@ identify_vi_amd <- function(data,
           if (length(merged_cols) <= 96L) {
             off_m <- if (identical(reg_use, "count")) .vi_compute_complement_offset(meas_all, merged_cols, idx_D) else numeric(n)
             ev_m <- if (identical(reg_use, "count")) {
-              .vi_evaluate_count_support(case_id, "merged_union", merged_cols, counts_all, off_m, idx_D, idx_V, include_tier2 = TRUE, seed_offset = seed_off, row_compatible = meas_all$row_compatible)
+              .vi_evaluate_count_support(case_id, "merged_union", merged_cols, counts_all, off_m, idx_D, idx_V, include_tier2 = TRUE, seed_offset = seed_off, row_compatible = meas_all$row_compatible, block_V = block_V)
             } else {
-              .vi_evaluate_continuous_support(case_id, "merged_union", merged_cols, X_arr, idx_D, idx_V, include_tier2 = TRUE, seed_offset = seed_off)
+              .vi_evaluate_continuous_support(case_id, "merged_union", merged_cols, X_arr, idx_D, idx_V, include_tier2 = TRUE, seed_offset = seed_off, block_V = block_V)
             }
             ev_m$offset_all <- off_m
             if (isTRUE(ev_m$V_eligible)) {
@@ -2850,7 +3083,8 @@ identify_vi_amd <- function(data,
     item <- sealed_for_E[[s_i]]
     ev <- item$eval
     e_res <- .vi_confirm_on_E(case_id, reg_use, ev, meas_all, X_arr, counts_all, ev$offset_all,
-                              idx_D, idx_V, idx_E, alpha_E = alpha_E, seed_offset = seed_off)
+                              idx_D, idx_V, idx_E, alpha_E = alpha_E, seed_offset = seed_off,
+                              block_E = block_E, verify_linear_amd = verify_linear_amd)
     overall_numerical <- overall_numerical && isTRUE(e_res$numerical)
     rec <- list(
       role = item$role, tag = ev$tag, columns = as.integer(ev$columns),
@@ -2899,11 +3133,27 @@ identify_vi_amd <- function(data,
   X_sel_amd <- if (alarm) {
     if (identical(reg_use, "count")) {
       C_sel <- counts_all[, confirmed_primary_cols, drop = FALSE]
-      exp_scale <- pmax(exp(off_for_amd), 1e-12)
+      exp_scale <- exp(off_for_amd)
       out_m <- log((C_sel / exp_scale) + 0.375)
       colnames(out_m) <- selected_names
       rownames(out_m) <- rownames(X_arr)
       out_m
+    } else {
+      X_sel_raw
+    }
+  } else NULL
+  X_sel_linear <- if (alarm) {
+    if (identical(reg_use, "count")) {
+      C_lin <- counts_all[, confirmed_primary_cols, drop = FALSE]
+      out_l <- if (isTRUE(meas_all$has_external_exposure)) {
+        # explicit exposure: counts divided by the user's own exposure values
+        C_lin / as.double(meas_all$base_exposure)
+      } else {
+        C_lin / exp(off_for_amd)
+      }
+      colnames(out_l) <- selected_names
+      rownames(out_l) <- rownames(X_arr)
+      out_l
     } else {
       X_sel_raw
     }
@@ -2938,6 +3188,7 @@ identify_vi_amd <- function(data,
       secondary_scale_separated_indices = confirmed_secondary,
       X_selected = X_sel_raw,
       X_selected_amd = X_sel_amd,
+      X_selected_linear = X_sel_linear,
       split_indices = list(D = idx_D, V = idx_V, E = idx_E),
       numerically_resolved = isTRUE(overall_numerical),
       estimand_boundaries = list(
@@ -2955,11 +3206,15 @@ identify_vi_amd <- function(data,
         exposure_source = confirmed_primary_exp_src,
         exposure_offset_confirmed = off_for_amd,
         block_summaries = block_summaries,
+        discovery_scale = discovery_scale,
+        verify_linear_amd = verify_linear_amd,
+        block_split = block_split,
         seconds = elapsed
       )
     ),
     class = "amd_vi_verification"
   )
+  })
 }
 
 #' Print an informative-variable verification result

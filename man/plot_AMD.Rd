@@ -6,9 +6,11 @@
 \usage{
 plot_AMD(
   amd_object,
-  type = c("curve", "mean", "max"),
+  type = c("curve", "mean", "max", "configurations"),
   open_device = FALSE,
-  ...
+  ...,
+  data = NULL,
+  c = NULL
 )
 }
 \arguments{
@@ -17,19 +19,28 @@ plot_AMD(
 \item{type}{Curve to plot: \code{"curve"} (default) uses the minimum-objective
 converged fit at every \code{c}; \code{"mean"} and \code{"max"} show historical summaries
 across all random starts, including nonconverged starts. They are retained
-only for diagnostics and compatibility.}
+only for diagnostics and compatibility. \code{"configurations"} draws the three
+synchronised panels of \code{\link[=plot_amd_configurations]{plot_amd_configurations()}} and requires \code{data} and
+\code{c}.}
 
 \item{open_device}{Logical; open a new graphics device before plotting.
 The default uses the active device, as is conventional for S3 plot methods.}
 
 \item{...}{Additional graphical parameters passed to \code{\link[graphics:plot.default]{graphics::plot()}}.}
+
+\item{data, c}{Used only by \code{type = "configurations"}: the data matrix used to
+build the curve and the explicit number of configurations to display.}
 }
 \value{
-Invisibly returns \code{NULL}.
+Invisibly returns \code{NULL} (or, for \code{type = "configurations"}, the
+geometry list returned by \code{\link[=plot_amd_configurations]{plot_amd_configurations()}}).
 }
 \description{
 Plots the primary AMD curve returned by \code{compute_amd_curve()}. Historical
-restart summaries remain available as diagnostic alternatives.
+restart summaries remain available as diagnostic alternatives. With
+\code{type = "configurations"} the curve is drawn together with the prototype
+plane and the disc of directions of one chosen \code{c}; see
+\code{\link[=plot_amd_configurations]{plot_amd_configurations()}} (the disc is never drawn alone).
 }
 \details{
 Objects saved by public version 0.1.0 can still be plotted from their stored

@@ -4,7 +4,14 @@
 \alias{compute_adaptive_fuzzifier}
 \title{Compute Spectral Bulk Participation Dimension and Adaptive Fuzzifier m*}
 \usage{
-compute_adaptive_fuzzifier(X, win_size = 1200L, seed = 2026L, cfg = NULL)
+compute_adaptive_fuzzifier(
+  X,
+  win_size = 1200L,
+  seed = 2026L,
+  cfg = NULL,
+  block_id = NULL,
+  n_effective = NULL
+)
 }
 \arguments{
 \item{X}{Numeric matrix or data frame (\code{n} observations in rows, \code{d}
@@ -17,11 +24,26 @@ variables in columns). If \code{n > win_size}, an unweighted uniform window of
 (caller's RNG state is preserved).}
 
 \item{cfg}{Optional list overriding \code{.amd_v43_default_extractor_config()}.}
+
+\item{block_id}{Optional vector of length \code{nrow(X)} identifying correlated
+observation blocks (for example individuals with repeated measures, genetic
+families or batches). It never changes the primary result; when supplied,
+a \code{block_sensitivity} component reports how much \code{m_star} would change if
+the number of independent units, rather than the number of rows, were used
+in the finite-sample noise edge, and \code{m_star} / \code{d_bulk} recomputed on the
+matrix of block means (when there are at least five blocks).}
+
+\item{n_effective}{Optional single number (at least 2) giving an assumed
+effective number of independent observations, used only for the
+\code{block_sensitivity} diagnostic. If \code{block_id} is supplied and \code{n_effective}
+is \code{NULL}, the number of unique blocks is used.}
 }
 \value{
 Named list containing \code{d_eff_total}, \code{d_bulk_raw_deflated},
 \code{sphericity_sb}, \code{sphericity_weight}, \code{d_bulk}, \code{n_spikes}, \code{gamma_win},
-\code{p_bbp}, \code{p_noise}, \code{p_star}, and \code{m_star}.
+\code{p_bbp}, \code{p_noise}, \code{p_star}, and \code{m_star}. When \code{block_id} or
+\code{n_effective} is supplied, a further component \code{block_sensitivity} is
+added.
 }
 \description{
 Evaluates Design Rule 1 of \verb{AMD Reader v4.3.0}: Satterthwaite and
@@ -30,6 +52,12 @@ deflation, fourth-order 4-index U-statistic / Chen--Zhang--Zhong bulk
 participation dimension \eqn{D_{\mathrm{bulk}}}, smooth sphericity blending,
 and the closed-form BBP / Tracy--Widom adaptive fuzzifier
 \eqn{m^\star(D_{\mathrm{bulk}}, n_{\mathrm{win}}) \in (1, 2]}.
+}
+\details{
+The calculation treats every row as an independent observation when it
+evaluates the random-noise edge of the spectrum. For stacked repeated
+measures this understates finite-sample noise; \code{block_id} and \code{n_effective}
+quantify the consequence without altering the default behaviour.
 }
 \examples{
 set.seed(42)

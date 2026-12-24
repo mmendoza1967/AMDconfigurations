@@ -4,7 +4,14 @@
 \alias{plot.amd_curve}
 \title{Plot method for AMD curve objects}
 \usage{
-\method{plot}{amd_curve}(x, type = c("curve", "mean", "max"), open_device = FALSE, ...)
+\method{plot}{amd_curve}(
+  x,
+  type = c("curve", "mean", "max", "configurations"),
+  open_device = FALSE,
+  ...,
+  data = NULL,
+  c = NULL
+)
 }
 \arguments{
 \item{x}{An object of class \code{"amd_curve"}.}
@@ -14,9 +21,12 @@
 \item{open_device}{Logical; open a new graphics device before plotting.}
 
 \item{...}{Additional arguments passed to \code{plot_AMD()}.}
+
+\item{data, c}{Used only by \code{type = "configurations"}; see \code{plot_AMD()}.}
 }
 \value{
-Invisibly returns \code{NULL}.
+Invisibly returns \code{NULL} (or the geometry list for
+\code{type = "configurations"}).
 }
 \description{
 Plot method for AMD curve objects

@@ -9,7 +9,7 @@ assign_configurations(
   c,
   its = 50,
   iter_max = 100,
-  m = 2,
+  m = "adaptive",
   scale_data = FALSE,
   verbose = TRUE,
   seeds = NULL
@@ -31,8 +31,12 @@ mode (default: 50). Ignored when extracting from an AMD curve.}
 in independent fitting mode (default: 100). Ignored when extracting from
 an AMD curve.}
 
-\item{m}{Fuzziness parameter greater than one in independent fitting mode
-(default: 2). Ignored when extracting from an AMD curve.}
+\item{m}{Fuzziness parameter in independent fitting mode: \code{"adaptive"}
+(default since 0.6.0; spectral-adaptive Design Rule 1 evaluated by
+\code{\link[=compute_adaptive_fuzzifier]{compute_adaptive_fuzzifier()}}, at least 5 complete rows) or one finite
+number greater than one (for example \code{m = 2} to reproduce earlier
+analyses). See \code{\link[=compute_amd_curve]{compute_amd_curve()}} for a plain-language explanation.
+Ignored when extracting from an AMD curve.}
 
 \item{scale_data}{Logical; standardize variables before independent fitting.
 Ignored when extracting from an AMD curve.}

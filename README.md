@@ -28,7 +28,12 @@ information to reconstruct the new minimum-objective primary curve.
 
 ## Installation
 
-Version 0.5.0 adds closed-form spectral-adaptive fuzzifier selection
+Version 0.6.0 makes the spectral-adaptive fuzzifier (`m = "adaptive"`) the
+default, adds block-aware and linear-scale options to `identify_vi_amd()`,
+projection of new observations onto frozen configurations with replication
+comparison, a centred paired persistence test and a combined display of the AMD
+curve, the prototype plane and the disc of directions (see `NEWS.md`).
+Version 0.5.0 added closed-form spectral-adaptive fuzzifier selection
 (`compute_adaptive_fuzzifier()`, `m = "adaptive"`), linear-memory streaming AMD
 curves (`compute_canonical_m2_curve_streaming()`), pure-R evaluation of
 external `AMD Reader v4.3.0` trajectory bundles with split-conformal
@@ -38,7 +43,7 @@ compatibility with `0.4.0` `drop-37` bundles, and strictly non-circular
 (`identify_vi_amd()`). Install from the checked source archive:
 
 ```r
-install.packages("AMDconfigurations_0.5.0.tar.gz", repos = NULL, type = "source")
+install.packages("AMDconfigurations_0.6.0.tar.gz", repos = NULL, type = "source")
 ```
 
 ## Core example
@@ -114,8 +119,9 @@ only a numerical summary, not a rule for interpreting an entire curve.
 
 ## Spectral-adaptive fuzzifier, streaming curves, and VI-UNIFIED-2.1.0 (v0.5.0)
 
-In moderate-to-high dimensions (`D > 4`), classical fixed-`m = 2` fuzzy c-means
-undergoes barycentric prototype collapse unless separation grows with `D`.
+In moderate-to-high effective dimensions (`D_bulk > 4`), classical fixed-`m = 2`
+fuzzy c-means can suffer barycentric prototype collapse unless separation grows
+accordingly (`D_bulk > 4` is necessary, not sufficient, for `m*` to fall below 2).
 Version 0.5.0 provides Design Rule 1 (`compute_adaptive_fuzzifier()`, or
 `compute_amd_curve(..., m = "adaptive")`), linear-memory `Theta(N D c)` per-pass
 streaming curves (`compute_canonical_m2_curve_streaming()`), and strictly
@@ -143,7 +149,8 @@ m2_stream <- compute_canonical_m2_curve_streaming(X, c_values = 2:6, seed = 2026
 ```
 
 Confirmation in `identify_vi_amd()` certifies departure of the selected subset
-from the tested six-model unimodal factor and curved-manifold envelope; it does
+from the tested unimodal factor and curved-manifold envelope (up to seven count
+or eight continuous null specifications; see `?identify_vi_amd`); it does
 not claim a specific modal count or certify absence of signal in unselected
 variables. Finite-sample per-true-band split-conformal coverage (`>= 1 - alpha`)
 of `primary_conformal_interval_90` holds under within-band exchangeability of
@@ -153,6 +160,40 @@ R uses R's native `Mersenne-Twister` stream and norm-guarded canonical frame and
 is supported by empirical prospective blind validation rather than an analytical
 cross-PRNG guarantee, and coverage is not certified for arbitrary real-world
 distributions.
+
+## What `m` does, in plain words (default `m = "adaptive"` since 0.6.0)
+
+Fuzzy c-means gives every observation a *share* of membership in each group;
+the fuzzifier `m` sets how sharp those shares are. The classical `m = 2` works
+when the data have few independent directions of variation. With many
+independent variables whose group separation does not grow accordingly,
+distances between all pairs of observations become almost equal and, with
+`m = 2`, prototypes can be pulled towards the centre of the cloud. Strongly
+correlated variables do not do this because they add little *effective*
+dimension. `m = "adaptive"` measures that effective dimension and lowers `m`
+below 2 only when needed (it returns exactly 2 when it is at most 4, and can
+also stay at 2 above that); in small samples it limits how far `m` can fall so
+that chance clumps are not mistaken for groups. It is a design rule, not a
+universal guarantee. Use `m = 2` explicitly to reproduce earlier analyses.
+
+## Configurations on new data and combined display (v0.6.0)
+
+```r
+# Project new observations on the frozen prototypes (no refit, no recentring):
+proj <- project_configurations(X_new, curve, c = 3, ref_data = X)
+proj$out_of_coverage         # far from every prototype?
+
+# Frozen projection versus independent refit on the same new observations:
+cmp <- compare_configuration_replication(X_new, curve, c = 3, ref_data = X)
+
+# Curve + prototype plane + disc of directions, always together:
+plot_amd_configurations(curve, X, c = 3)
+```
+
+The ordinary plane is a *map* (levels are kept); the disc of directions is a
+*compass* (it ignores size and shows where each response points). Groups that
+differ mainly in magnitude overlap on the disc, so the three panels are always
+drawn together.
 
 ## Optional drop-37 model-assisted reader (retained from v0.4.0)
 

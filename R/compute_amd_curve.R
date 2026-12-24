@@ -27,6 +27,30 @@
 #' immediately after each curve and save one copy of every distinct identifier.
 #' Curves sharing an identifier can share the saved copy.
 #'
+#' @section What the fuzzifier m controls (plain-language explanation):
+#' Fuzzy c-means does not force every observation into exactly one group. It
+#' gives each observation a membership share in every group, and the fuzzifier
+#' `m` decides how *sharp* those shares are. A value of `m` close to 1 gives
+#' contrasted shares (an observation belongs almost entirely to its nearest
+#' prototype); a larger `m` blurs them towards equal shares.
+#'
+#' The classical value `m = 2` works well when the data have few independent
+#' directions of variation. When many independent variables are measured and
+#' the group separation does not grow with the square root of their number,
+#' distances between all pairs of observations become almost equal, and with
+#' `m = 2` every prototype can be drawn towards the overall centre of the cloud
+#' so that the memberships lose contrast. Redundant or strongly correlated
+#' variables do not cause this, because they add little *effective* dimension.
+#' The default `m = "adaptive"` measures the effective dimension of the
+#' noise-like bulk of the data and lowers `m` below 2 only when that is needed
+#' (it returns exactly 2 when that dimension is at most 4, and it can also stay
+#' at 2 above it). In small samples it also puts a brake on how far `m` can
+#' fall, so that chance clumps of points are not mistaken for groups. It is a
+#' design rule, not a universal guarantee against collapse. The value used is
+#' stored in `settings$m` (and `settings$m_mode`).
+#' Supply a number, for example `m = 2`, to reproduce analyses made with a fixed
+#' fuzzifier.
+#'
 #' @param data Numeric matrix or data frame. Rows are observations and columns
 #'   are variables. Rows with missing values are removed with a warning and
 #'   recorded in the returned row map.
@@ -46,10 +70,12 @@
 #'   public 0.1.0 function. It has no effect when `plot_curve = FALSE`.
 #' @param scale_data Logical; standardize variables before fitting.
 #' @param iter_max Positive integer maximum number of fuzzy c-means iterations.
-#' @param m Fuzziness parameter; either one finite number greater than one
-#'   (default `2`) or `"adaptive"`, which evaluates Design Rule 1 of
-#'   `AMD Reader v4.3.0` via [compute_adaptive_fuzzifier()] and records the
-#'   resulting `m_star` and spectral bulk summary in `settings`.
+#' @param m Fuzziness parameter; either `"adaptive"` (default since 0.6.0),
+#'   which evaluates Design Rule 1 of `AMD Reader v4.3.0` via
+#'   [compute_adaptive_fuzzifier()] and records the resulting `m_star` and
+#'   spectral bulk summary in `settings` (it requires at least 5 complete rows),
+#'   or one finite number greater than one (for example `m = 2` to reproduce
+#'   analyses made with the fixed fuzzifier of versions up to 0.5.0).
 #' @param preselect_top_sd Optional positive integer. If supplied, retain only
 #'   the variables with the largest standard deviations before optional
 #'   scaling. Retained variables are ordered by decreasing standard deviation;
@@ -100,7 +126,7 @@ compute_amd_curve <- function(data,
                               open_device = TRUE,
                               scale_data = FALSE,
                               iter_max = 100,
-                              m = 2,
+                              m = "adaptive",
                               preselect_top_sd = NULL) {
   if (!is.matrix(data) && !is.data.frame(data)) {
     stop("data must be a numeric matrix or data frame.", call. = FALSE)
@@ -164,7 +190,9 @@ compute_amd_curve <- function(data,
     stop('m must be one finite number greater than one, or "adaptive".', call. = FALSE)
   }
   if (is_adaptive_m && nrow(X) < 5L) {
-    stop('m = "adaptive" requires at least 5 complete rows.', call. = FALSE)
+    stop('m = "adaptive" requires at least 5 complete rows for the fourth-order ',
+         'spectral bulk estimator; supply a numeric m > 1 (for example m = 2) ',
+         'for 3 <= nrow(data) < 5.', call. = FALSE)
   }
 
   if (length(omitted_rows) > 0L) {
